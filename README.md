@@ -64,7 +64,7 @@ npm start -- --port 8200
 npm run dev --workspace=web-demo
 ```
 
-浏览器打开 `http://localhost:5173`：
+浏览器打开 `http://localhost:5280`（示例固定端口，避免与其他 Vite 工程冲突）：
 
 1. 右下角悬浮球 → 填入平台地址 `localhost:8200` → 连接并注册（设备进入待审批）；
 2. 在看板「注册中心」审批该设备；
