@@ -97,6 +97,10 @@ const ok = await fetch(`${BASE}${PATHS.relay}`, { method: 'GET', headers: relayH
 const payload = await ok.json();
 check('active 设备透传真实响应', ok.status === 200 && payload.from === 'real-target');
 check('响应带 request id', ok.headers.get(HEADERS.requestId) === envelope1.rid);
+check('转发响应强制 no-store 且不带缓存校验头',
+  ok.headers.get('cache-control') === 'no-store'
+  && ok.headers.get('etag') === null
+  && ok.headers.get('expires') === null);
 
 // 3. POST body 透传
 const envelope2 = {
@@ -182,6 +186,7 @@ const rule = await json(`${BASE}/api/mock-rules`, {
 const mocked = await fetch(`${BASE}${PATHS.relay}`, { method: 'GET', headers: relayHeaders(manual.data, envelope1) });
 const mockedData = await mocked.json();
 check('Mock 命中返回模拟响应', mocked.headers.get(HEADERS.mocked) === 'true' && mockedData.mocked === true);
+check('Mock 响应同样 no-store', mocked.headers.get('cache-control') === 'no-store');
 const ruleList = await json(`${BASE}/api/mock-rules`);
 const ruleAfter = ruleList.data.list.find((item) => item.id === rule.data.id);
 check('Mock 命中计数 +1', ruleAfter.hitCount === 1);

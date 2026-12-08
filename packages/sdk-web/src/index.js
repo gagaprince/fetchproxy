@@ -239,6 +239,7 @@ export function createFetchProxy(inputConfig = {}) {
           method,
           headers: relayHeaders(envelope, contentType),
           body: bodyBuffer,
+          cache: 'no-store',
         });
         if (handlePlatformError(response)) {
           return originalFetch(input instanceof Request ? input.clone() : input, init);

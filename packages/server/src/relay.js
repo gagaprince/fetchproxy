@@ -74,7 +74,17 @@ function forwardHeaders(envelopeHeaders) {
 }
 
 function sanitizeResponseHeaders(headers) {
-  for (const name of ['content-encoding', 'content-length', 'transfer-encoding']) {
+  for (const name of [
+    'content-encoding',
+    'content-length',
+    'transfer-encoding',
+    'cache-control',
+    'expires',
+    'etag',
+    'age',
+    'last-modified',
+    'pragma',
+  ]) {
     delete headers[name];
   }
   return headers;
@@ -194,6 +204,7 @@ export function createRelayHandler(deps) {
         );
         reply.code(mockRule.response.status ?? 200);
         for (const [name, value] of Object.entries(mockHeaders)) reply.header(name, value);
+        reply.header('cache-control', 'no-store');
         reply.header(HEADERS.requestId, requestId);
         reply.header(HEADERS.deviceId, deviceId);
         reply.header(HEADERS.mocked, 'true');
@@ -240,15 +251,14 @@ export function createRelayHandler(deps) {
       const responseBuffer = Buffer.from(await targetResponse.arrayBuffer());
       const responseHeaders = {};
       targetResponse.headers.forEach((value, name) => {
-        if (isHopByHop(name)) return;
-        // undici fetch already decompressed the body; forwarding this header breaks browser decoding
-        if (name === 'content-encoding') return;
-        responseHeaders[name] = value;
+        if (!isHopByHop(name)) responseHeaders[name] = value;
       });
+      sanitizeResponseHeaders(responseHeaders);
       const responseBody = buildStoredBody(responseBuffer, responseHeaders['content-type'] ?? '', maxBodySize);
 
       reply.code(targetResponse.status);
       for (const [name, value] of Object.entries(responseHeaders)) reply.header(name, value);
+      reply.header('cache-control', 'no-store');
       reply.header(HEADERS.requestId, requestId);
       reply.header(HEADERS.deviceId, deviceId);
       reply.header(HEADERS.durationMs, String(targetEndAt - targetStartAt));

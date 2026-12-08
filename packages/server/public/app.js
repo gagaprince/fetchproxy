@@ -302,7 +302,9 @@ async function loadSessions() {
   }).join('') || '<tr><td colspan="7" style="color:#64748b">暂无会话</td></tr>';
   if (state.selectedId) {
     const fresh = list.find((session) => session.id === state.selectedId);
-    if (fresh) selectSession(state.selectedId, true);
+    if (fresh && fresh.updatedAt !== state.currentDetail?.updatedAt) {
+      selectSession(state.selectedId, true);
+    }
   }
 }
 
@@ -350,6 +352,7 @@ function renderBodyBlock(body) {
 }
 
 function renderDetail(session) {
+  const paneHidden = (name) => (state.detailTab === name ? '' : 'hidden');
   const queryRows = Object.entries(session.query ?? {}).map(([key, value]) =>
     `<tr><td>${escapeHtml(key)}</td><td>${escapeHtml(Array.isArray(value) ? value.join(', ') : value)}</td></tr>`).join('');
   $('#session-detail').innerHTML = `
@@ -366,7 +369,7 @@ function renderDetail(session) {
       <button class="dtab ${state.detailTab === 'response' ? 'active' : ''}" data-dtab="response">Response</button>
       <button class="dtab ${state.detailTab === 'mock' ? 'active' : ''}" data-dtab="mock">Mock</button>
     </div>
-    <div class="dtab-pane" id="dtab-request">
+    <div class="dtab-pane ${paneHidden('request')}" id="dtab-request">
       <div class="detail-section">
         <h4>请求链接</h4><pre>${escapeHtml(session.url)}</pre>
         <div class="actions"><button class="btn" id="btn-copy-curl">复制 cURL</button></div>
@@ -377,12 +380,12 @@ function renderDetail(session) {
       <div class="detail-section"><h4>请求头</h4><pre>${escapeHtml(JSON.stringify(session.requestHeaders ?? {}, null, 2))}</pre></div>
       <div class="detail-section"><h4>请求体（${session.requestBody?.type ?? 'none'}${session.requestBody?.truncated ? '，已截断' : ''}）</h4>${renderBodyBlock(session.requestBody)}</div>
     </div>
-    <div class="dtab-pane hidden" id="dtab-response">
+    <div class="dtab-pane ${paneHidden('response')}" id="dtab-response">
       <div class="detail-section"><h4>响应码</h4><pre>${session.status ?? '-'} ${escapeHtml(session.errorMessage ?? '')}</pre></div>
       <div class="detail-section"><h4>响应头</h4><pre>${escapeHtml(JSON.stringify(session.responseHeaders ?? {}, null, 2))}</pre></div>
       <div class="detail-section"><h4>响应体（${session.responseBody?.type ?? 'none'}${session.responseBody?.truncated ? '，已截断' : ''}）</h4>${renderBodyBlock(session.responseBody)}</div>
     </div>
-    <div class="dtab-pane hidden" id="dtab-mock">
+    <div class="dtab-pane ${paneHidden('mock')}" id="dtab-mock">
       <div class="actions between">
         <h4 style="margin:0">与当前请求相关的 Mock 规则（最多一条启用）</h4>
         <button class="btn primary" id="btn-add-mock">+ 添加 Mock</button>

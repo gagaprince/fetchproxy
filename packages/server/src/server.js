@@ -343,7 +343,7 @@ function clientConfig(config) {
 }
 
 function sanitizeRuleHeaders(headers) {
-  for (const name of ['content-encoding', 'content-length', 'transfer-encoding']) {
+  for (const name of ['content-encoding', 'content-length', 'transfer-encoding', 'cache-control', 'expires', 'etag', 'age', 'last-modified', 'pragma']) {
     delete headers[name];
   }
   return headers;
