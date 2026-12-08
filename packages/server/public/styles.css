@@ -59,3 +59,22 @@ pre { background: #0f172a; border: 1px solid #334155; border-radius: 8px; paddin
 .register-card { max-width: 520px; }
 .hint { color: #94a3b8; font-size: 12px; line-height: 1.7; }
 .sessions td:nth-child(5) { max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 会话左右分栏 */
+.session-layout { display: flex; gap: 16px; align-items: flex-start; }
+.pane-list { flex: 1.15; min-width: 0; margin-bottom: 0; }
+.pane-detail { flex: 1; min-width: 0; position: sticky; top: 16px; max-height: calc(100vh - 100px); overflow: auto; margin-bottom: 0; }
+.session-row { cursor: pointer; }
+.session-row.row-selected td { background: #1d3a6e; }
+.empty-tip { color: #64748b; text-align: center; padding: 60px 0; }
+.detail-head { margin-bottom: 14px; }
+.detail-url { color: #7dd3fc; word-break: break-all; margin: 8px 0; font-size: 12px; }
+.detail-sub { color: #94a3b8; font-size: 12px; }
+.detail-tabs { display: flex; gap: 6px; border-bottom: 1px solid #334155; margin-bottom: 14px; }
+.dtab { background: transparent; border: none; color: #94a3b8; padding: 8px 16px; cursor: pointer; border-bottom: 2px solid transparent; font-size: 13px; }
+.dtab.active { color: #fff; border-bottom-color: #2563eb; }
+.detail-section { margin-bottom: 16px; }
+.detail-section h4 { margin: 0 0 8px; color: #94a3b8; font-size: 12px; text-transform: uppercase; }
+.modal select, .modal input, .modal textarea {
+  background: #0f172a; border: 1px solid #475569; color: #e2e8f0; border-radius: 6px; padding: 7px 10px; font-size: 12px; width: 100%;
+}

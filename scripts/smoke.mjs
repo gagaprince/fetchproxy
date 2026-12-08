@@ -115,6 +115,13 @@ const qr = await json(`${BASE}/api/devices/register`, {
 check('带注册码注册直接 active', qr.data.status === 'active');
 
 // 6. Mock 规则命中
+const preflight = await fetch(`${BASE}${PATHS.relay}`, {
+  method: 'OPTIONS',
+  headers: { Origin: 'http://localhost:5280', 'Access-Control-Request-Method': 'POST' },
+});
+check('OPTIONS 预检返回 204', preflight.status === 204);
+check('预检响应带 CORS 头', Boolean(preflight.headers.get('access-control-allow-origin')));
+
 const rule = await json(`${BASE}/api/mock-rules`, {
   method: 'POST',
   body: {
@@ -132,6 +139,32 @@ const ruleAfter = ruleList.data.list.find((item) => item.id === rule.data.id);
 check('Mock 命中计数 +1', ruleAfter.hitCount === 1);
 const mockedSession = await json(`${BASE}/api/sessions?deviceId=${deviceId}&mocked=true`);
 check('Mock 会话带标记可筛选', mockedSession.data.list[0].mocked === true);
+
+// 6.1 同一请求的 Mock 规则互斥：最多一条启用
+const rule2 = await json(`${BASE}/api/mock-rules`, {
+  method: 'POST',
+  body: {
+    name: 'local-mock-2', scope: 'global',
+    match: { method: 'GET', urlPattern: `**/api/local*` },
+    response: { status: 200, headers: { 'content-type': 'application/json' }, body: '{"mocked":"second"}' },
+    enabled: true,
+  },
+});
+const afterSecond = (await json(`${BASE}/api/mock-rules`)).data.list;
+const relatedEnabled = afterSecond.filter((item) => item.enabled && item.match.urlPattern.includes('api/local'));
+check('新建启用规则后同请求仅一条启用', relatedEnabled.length === 1 && relatedEnabled[0].id === rule2.data.id);
+
+await json(`${BASE}/api/mock-rules/${rule.data.id}/toggle`, {
+  method: 'POST',
+  body: { context: { url: `http://127.0.0.1:${TARGET_PORT}/api/local`, method: 'GET' } },
+});
+const afterToggle = (await json(`${BASE}/api/mock-rules`)).data.list;
+const relatedEnabled2 = afterToggle.filter((item) => item.enabled && item.match.urlPattern.includes('api/local'));
+check('toggle 启用时自动停用同请求其他规则', relatedEnabled2.length === 1 && relatedEnabled2[0].id === rule.data.id);
+
+await json(`${BASE}/api/mock-rules/${rule.data.id}/toggle`, { method: 'POST', body: {} });
+const stopMock = await fetch(`${BASE}${PATHS.relay}`, { method: 'GET', headers: relayHeaders(manual.data, envelope1) });
+check('停止后再次请求不再带 MOCK 头', stopMock.headers.get(HEADERS.mocked) === null);
 
 // 7. 设备批量管理
 const devices = await json(`${BASE}/api/devices`);

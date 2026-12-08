@@ -35,6 +35,9 @@ export class EventHub {
 
   close() {
     clearInterval(this.timer);
+    if (this.wss) {
+      for (const socket of this.wss.clients) socket.terminate();
+    }
     this.wss?.close();
   }
 }

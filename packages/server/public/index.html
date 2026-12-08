@@ -102,36 +102,60 @@
     </section>
 
     <section class="page hidden" id="page-sessions">
-      <div class="card">
-        <div class="filters">
-          <select id="filter-device"><option value="">全部设备</option></select>
-          <select id="filter-method">
-            <option value="">全部方法</option><option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option><option>DELETE</option>
-          </select>
-          <select id="filter-status">
-            <option value="">全部状态</option><option value="2">2xx</option><option value="3">3xx</option><option value="4">4xx</option><option value="5">5xx</option><option value="error">错误</option>
-          </select>
-          <input id="filter-keyword" placeholder="URL 关键字" />
-          <label class="inline"><input type="checkbox" id="filter-mocked" /> 仅看 Mock</label>
-          <button class="btn" id="btn-refresh">刷新</button>
-          <label class="inline"><input type="checkbox" id="live-pause" /> 暂停实时</label>
-          <button class="btn warn" id="btn-clear-sessions">清空会话</button>
+      <div class="session-layout">
+        <div class="card pane-list">
+          <div class="filters">
+            <select id="filter-device"><option value="">全部设备</option></select>
+            <select id="filter-method">
+              <option value="">全部方法</option><option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option><option>DELETE</option>
+            </select>
+            <select id="filter-status">
+              <option value="">全部状态</option><option value="2">2xx</option><option value="3">3xx</option><option value="4">4xx</option><option value="5">5xx</option><option value="error">错误</option>
+            </select>
+            <input id="filter-keyword" placeholder="URL 关键字" />
+            <label class="inline"><input type="checkbox" id="filter-mocked" /> 仅看 Mock</label>
+            <button class="btn" id="btn-refresh">刷新</button>
+            <label class="inline"><input type="checkbox" id="live-pause" /> 暂停实时</label>
+            <button class="btn warn" id="btn-clear-sessions">清空会话</button>
+          </div>
+          <table class="data-table sessions">
+            <thead><tr><th>时间</th><th>设备</th><th>方法</th><th>状态</th><th>URL</th><th>耗时</th><th>操作</th></tr></thead>
+            <tbody id="sessions-tbody"></tbody>
+          </table>
         </div>
-        <table class="data-table sessions">
-          <thead><tr><th>时间</th><th>设备</th><th>方法</th><th>状态</th><th>URL</th><th>Mock</th><th>耗时</th><th>大小</th></tr></thead>
-          <tbody id="sessions-tbody"></tbody>
-        </table>
+        <div class="card pane-detail" id="session-detail">
+          <div class="empty-tip">点击左侧会话查看详情</div>
+        </div>
       </div>
     </section>
   </main>
 
-  <div id="modal" class="modal hidden">
+  <div id="mock-modal" class="modal hidden">
     <div class="modal-box">
       <div class="modal-head">
-        <span id="modal-title">会话详情</span>
-        <button id="modal-close" class="btn">关闭</button>
+        <span>从会话添加 Mock 规则</span>
+        <button id="mock-modal-close" class="btn">关闭</button>
       </div>
-      <div id="modal-body"></div>
+      <form id="mock-modal-form" class="form">
+        <label>规则名称<input id="dlg-name" required /></label>
+        <label>范围
+          <select id="dlg-scope">
+            <option value="device">仅当前设备</option>
+            <option value="app">按 App</option>
+            <option value="global">全局</option>
+          </select>
+        </label>
+        <label>HTTP 方法<input id="dlg-method" readonly /></label>
+        <label>URL 匹配（可编辑，支持通配符）<input id="dlg-url" required /></label>
+        <label>响应状态<input id="dlg-status" type="number" /></label>
+        <label>响应头（JSON）<textarea id="dlg-headers" rows="3"></textarea></label>
+        <label>响应体（JSON 自动格式化，可编辑）<textarea id="dlg-body" rows="10"></textarea></label>
+        <label>延迟毫秒<input id="dlg-delay" type="number" value="0" /></label>
+        <div class="actions">
+          <button type="submit" class="btn primary">确认添加</button>
+          <button type="button" class="btn" id="mock-modal-cancel">取消</button>
+        </div>
+      </form>
     </div>
   </div>
   <script src="/app.js"></script>

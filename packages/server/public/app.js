@@ -12,7 +12,7 @@ const api = async (url, options = {}) => {
   return data;
 };
 
-const state = { devices: [], rules: [], sessions: [], currentTab: 'register', livePaused: false };
+const state = { devices: [], rules: [], sessions: [], currentTab: 'register', livePaused: false, selectedId: null, detailTab: 'request', currentDetail: null };
 
 document.querySelectorAll('.tab').forEach((tab) => {
   tab.addEventListener('click', () => {
@@ -33,6 +33,39 @@ function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 }
 
+function prettyJson(text) {
+  if (text === undefined || text === null || text === '') return '';
+  try {
+    return JSON.stringify(JSON.parse(text), null, 2);
+  } catch {
+    return String(text);
+  }
+}
+
+function formatBytes(bytes) {
+  if (!bytes) return '0 B';
+  const units = ['B', 'KB', 'MB'];
+  const index = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
+  return `${(bytes / 1024 ** index).toFixed(1)} ${units[index]}`;
+}
+
+function matchUrl(pattern, url) {
+  if (!pattern) return true;
+  if (!pattern.includes('*')) return url.includes(pattern);
+  const source = pattern
+    .replace(/[.+^${}()|[\]\\]/g, '\\$&')
+    .replace(/\*\*\//g, '::DSS::')
+    .replace(/\*\*/g, '::DS::')
+    .replace(/\*/g, '[^/]*')
+    .replace(/::DSS::/g, '(.*/)?')
+    .replace(/::DS::/g, '.*');
+  return new RegExp(`^${source}$`).test(url);
+}
+
+async function copyText(text) {
+  await navigator.clipboard.writeText(text);
+}
+
 async function loadRegisterCode() {
   const data = await api('/api/devices/register-code');
   $('#qr-img').src = data.qrDataUrl;
@@ -45,9 +78,7 @@ $('#btn-regen-code').addEventListener('click', async () => {
   await api('/api/devices/register-code', { method: 'POST' });
   await loadRegisterCode();
 });
-$('#btn-copy-url').addEventListener('click', () => {
-  navigator.clipboard.writeText($('#reg-url').textContent);
-});
+$('#btn-copy-url').addEventListener('click', () => copyText($('#reg-url').textContent));
 
 async function loadDevices() {
   const { list } = await api('/api/devices');
@@ -97,8 +128,7 @@ function renderDeviceSelects() {
 }
 
 document.addEventListener('click', async (event) => {
-  const target = event.target;
-  const attrs = target.dataset;
+  const attrs = event.target.dataset;
   if (attrs.approve) {
     await api(`/api/devices/${attrs.approve}`, { method: 'PATCH', body: { status: 'active' } });
     await loadDevices();
@@ -134,7 +164,12 @@ $('#btn-clear-devices').addEventListener('click', async () => {
 async function loadRules() {
   const { list } = await api('/api/mock-rules');
   state.rules = list;
-  $('#mock-tbody').innerHTML = list.map((rule) => `
+  if (state.currentTab === 'mock') renderRulesTable();
+  if (state.currentTab === 'sessions' && state.currentDetail) renderDetail(state.currentDetail);
+}
+
+function renderRulesTable() {
+  $('#mock-tbody').innerHTML = state.rules.map((rule) => `
     <tr>
       <td><button class="btn small ${rule.enabled ? 'primary' : ''}" data-toggle="${rule.id}">${rule.enabled ? '启用中' : '已停用'}</button></td>
       <td>${escapeHtml(rule.name)}</td>
@@ -211,7 +246,7 @@ document.addEventListener('click', async (event) => {
     $('#mock-method').value = rule.match.method ?? '';
     $('#mock-url').value = rule.match.urlPattern;
     $('#mock-status').value = rule.response.status;
-    $('#mock-headers').value = JSON.stringify(rule.response.headers ?? {}, null, 0);
+    $('#mock-headers').value = JSON.stringify(rule.response.headers ?? {});
     $('#mock-body').value = rule.response.body ?? '';
     $('#mock-delay').value = rule.response.delayMs ?? 0;
     $('#mock-form-title').textContent = '编辑规则';
@@ -234,50 +269,197 @@ async function loadSessions() {
   state.sessions = list;
   $('#sessions-tbody').innerHTML = list.map((session) => {
     const statusClass = session.status === null ? 'status-error' : `status-${String(session.status)[0]}`;
+    const selected = session.id === state.selectedId ? 'row-selected' : '';
     return `
-    <tr data-session="${session.id}" style="cursor:pointer">
+    <tr class="session-row ${selected}" data-session="${session.id}">
       <td>${fmtTime(session.createdAt)}</td>
       <td>${escapeHtml(session.deviceName ?? session.deviceId)}</td>
       <td><span class="method ${session.method}">${session.method}</span></td>
       <td class="${statusClass}">${session.status ?? session.errorCode ?? 'ERR'}</td>
       <td title="${escapeHtml(session.url)}">${session.mocked ? '<span class="badge mock">MOCK</span> ' : ''}${escapeHtml(session.url)}</td>
-      <td>${session.mocked ? '是' : ''}</td>
       <td>${session.timing.durationMs}ms</td>
-      <td>${formatBytes(session.responseSize)}</td>
+      <td>${session.mocked && session.mockRuleId
+        ? `<button class="btn small warn" data-stop-mock="${session.mockRuleId}" data-session-id="${session.id}">停止 Mock</button>`
+        : ''}</td>
     </tr>`;
-  }).join('') || '<tr><td colspan="8" style="color:#64748b">暂无会话</td></tr>';
-}
-
-function formatBytes(bytes) {
-  if (!bytes) return '0 B';
-  const units = ['B', 'KB', 'MB'];
-  const index = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
-  return `${(bytes / 1024 ** index).toFixed(1)} ${units[index]}`;
+  }).join('') || '<tr><td colspan="7" style="color:#64748b">暂无会话</td></tr>';
+  if (state.selectedId) {
+    const fresh = list.find((session) => session.id === state.selectedId);
+    if (fresh) selectSession(state.selectedId, true);
+  }
 }
 
 $('#sessions-tbody').addEventListener('click', async (event) => {
+  const stopButton = event.target.closest('[data-stop-mock]');
+  if (stopButton) {
+    event.stopPropagation();
+    await api(`/api/mock-rules/${stopButton.dataset.stopMock}/toggle`, { method: 'POST', body: {} });
+    await loadRules();
+    await loadSessions();
+    return;
+  }
   const row = event.target.closest('[data-session]');
-  if (!row) return;
-  const session = await api(`/api/sessions/${row.dataset.session}`);
-  $('#modal-title').textContent = `${session.method} ${session.url}`;
-  const renderBody = (body) => {
-    if (!body || body.type === 'none') return '<em style="color:#64748b">无 body</em>';
-    if (body.text) return `<pre>${escapeHtml(body.text)}</pre>`;
-    if (body.base64) return `<pre>${escapeHtml(body.base64.slice(0, 2000))}${body.base64.length > 2000 ? '\n...(截断)' : ''}</pre>`;
-    return '<em style="color:#64748b">无 body</em>';
-  };
-  $('#modal-body').innerHTML = `
-    <div class="detail-section"><h4>归属设备</h4><pre>${escapeHtml(session.deviceName ?? session.deviceId)}${session.mocked ? `\nMock 规则：${session.mockRuleId}` : ''}${session.errorCode ? `\n错误：${session.errorCode} ${session.errorMessage ?? ''}` : ''}</pre></div>
-    <div class="detail-section"><h4>请求头</h4><pre>${escapeHtml(JSON.stringify(session.requestHeaders, null, 2))}</pre></div>
-    <div class="detail-section"><h4>请求体（${session.requestBody.type}${session.requestBody.truncated ? '，已截断' : ''}）</h4>${renderBody(session.requestBody)}</div>
-    <div class="detail-section"><h4>响应头</h4><pre>${escapeHtml(JSON.stringify(session.responseHeaders, null, 2))}</pre></div>
-    <div class="detail-section"><h4>响应体（${session.responseBody.type}${session.responseBody.truncated ? '，已截断' : ''}）</h4>${renderBody(session.responseBody)}</div>
-    <div class="detail-section"><h4>耗时</h4><pre>TTFB ${session.timing.ttfbMs}ms · 总耗时 ${session.timing.durationMs}ms · 请求 ${formatBytes(session.requestSize)} · 响应 ${formatBytes(session.responseSize)}</pre></div>`;
-  $('#modal').classList.remove('hidden');
+  if (row) await selectSession(row.dataset.session);
 });
-$('#modal-close').addEventListener('click', () => $('#modal').classList.add('hidden'));
-$('#modal').addEventListener('click', (event) => {
-  if (event.target.id === 'modal') $('#modal').classList.add('hidden');
+
+async function selectSession(id, silent = false) {
+  state.selectedId = id;
+  const session = await api(`/api/sessions/${id}`);
+  state.currentDetail = session;
+  if (!silent) state.detailTab = 'request';
+  renderDetail(session);
+  $$('.session-row').forEach((row) => row.classList.toggle('row-selected', row.dataset.session === id));
+}
+
+function toCurl(session) {
+  const parts = [`curl -X ${session.method} '${session.url}'`];
+  for (const [name, value] of Object.entries(session.requestHeaders ?? {})) {
+    parts.push(`  -H '${name}: ${Array.isArray(value) ? value.join(', ') : value}'`);
+  }
+  const bodyText = session.requestBody?.text;
+  if (bodyText) parts.push(`  --data-raw '${bodyText.replace(/'/g, `'\\''`)}'`);
+  return parts.join(' \\\n');
+}
+
+function renderBodyBlock(body) {
+  if (!body || body.type === 'none') return '<em style="color:#64748b">无 body</em>';
+  if (body.text !== undefined) {
+    return `<pre>${escapeHtml(prettyJson(body.text))}${body.truncated ? '\n（已截断）' : ''}</pre>`;
+  }
+  if (body.base64) {
+    return `<pre>${escapeHtml(body.base64.slice(0, 2000))}${body.base64.length > 2000 ? '\n...(截断)' : ''}</pre>`;
+  }
+  return '<em style="color:#64748b">无 body</em>';
+}
+
+function renderDetail(session) {
+  const queryRows = Object.entries(session.query ?? {}).map(([key, value]) =>
+    `<tr><td>${escapeHtml(key)}</td><td>${escapeHtml(Array.isArray(value) ? value.join(', ') : value)}</td></tr>`).join('');
+  $('#session-detail').innerHTML = `
+    <div class="detail-head">
+      <div><span class="method ${session.method}">${session.method}</span>
+        ${session.mocked ? '<span class="badge mock">MOCK</span>' : ''}
+        ${session.errorCode ? `<span class="badge disabled">${escapeHtml(session.errorCode)}</span>` : ''}
+      </div>
+      <div class="detail-url" title="${escapeHtml(session.url)}">${escapeHtml(session.url)}</div>
+      <div class="detail-sub">${escapeHtml(session.deviceName ?? session.deviceId)} · TTFB ${session.timing.ttfbMs}ms · 总耗时 ${session.timing.durationMs}ms · 请求 ${formatBytes(session.requestSize)} · 响应 ${formatBytes(session.responseSize)}</div>
+    </div>
+    <div class="detail-tabs">
+      <button class="dtab ${state.detailTab === 'request' ? 'active' : ''}" data-dtab="request">Request</button>
+      <button class="dtab ${state.detailTab === 'response' ? 'active' : ''}" data-dtab="response">Response</button>
+      <button class="dtab ${state.detailTab === 'mock' ? 'active' : ''}" data-dtab="mock">Mock</button>
+    </div>
+    <div class="dtab-pane" id="dtab-request">
+      <div class="detail-section">
+        <h4>请求链接</h4><pre>${escapeHtml(session.url)}</pre>
+        <div class="actions"><button class="btn" id="btn-copy-curl">复制 cURL</button></div>
+      </div>
+      <div class="detail-section"><h4>Query 参数</h4>
+        <table class="data-table">${queryRows || '<tr><td style="color:#64748b">无 query 参数</td></tr>'}</table>
+      </div>
+      <div class="detail-section"><h4>请求头</h4><pre>${escapeHtml(JSON.stringify(session.requestHeaders ?? {}, null, 2))}</pre></div>
+      <div class="detail-section"><h4>请求体（${session.requestBody?.type ?? 'none'}${session.requestBody?.truncated ? '，已截断' : ''}）</h4>${renderBodyBlock(session.requestBody)}</div>
+    </div>
+    <div class="dtab-pane hidden" id="dtab-response">
+      <div class="detail-section"><h4>响应码</h4><pre>${session.status ?? '-'} ${escapeHtml(session.errorMessage ?? '')}</pre></div>
+      <div class="detail-section"><h4>响应头</h4><pre>${escapeHtml(JSON.stringify(session.responseHeaders ?? {}, null, 2))}</pre></div>
+      <div class="detail-section"><h4>响应体（${session.responseBody?.type ?? 'none'}${session.responseBody?.truncated ? '，已截断' : ''}）</h4>${renderBodyBlock(session.responseBody)}</div>
+    </div>
+    <div class="dtab-pane hidden" id="dtab-mock">
+      <div class="actions between">
+        <h4 style="margin:0">与当前请求相关的 Mock 规则（最多一条启用）</h4>
+        <button class="btn primary" id="btn-add-mock">+ 添加 Mock</button>
+      </div>
+      <table class="data-table" style="margin-top:10px">
+        <thead><tr><th>启用</th><th>名称</th><th>范围</th><th>匹配</th><th>命中</th></tr></thead>
+        <tbody id="related-mock-tbody"></tbody>
+      </table>
+    </div>`;
+
+  $('#btn-copy-curl').addEventListener('click', async () => {
+    await copyText(toCurl(session));
+    $('#btn-copy-curl').textContent = '已复制 ✓';
+    setTimeout(() => { $('#btn-copy-curl').textContent = '复制 cURL'; }, 1500);
+  });
+  $('#btn-add-mock').addEventListener('click', () => openAddMockDialog(session));
+  renderRelatedRules(session);
+  $$('.dtab').forEach((button) => button.addEventListener('click', () => {
+    state.detailTab = button.dataset.dtab;
+    $$('.dtab').forEach((item) => item.classList.toggle('active', item === button));
+    $$('.dtab-pane').forEach((pane) => pane.classList.add('hidden'));
+    $(`#dtab-${state.detailTab}`).classList.remove('hidden');
+  }));
+  $(`#dtab-${state.detailTab}`).classList.remove('hidden');
+}
+
+function renderRelatedRules(session) {
+  const related = state.rules.filter((rule) => {
+    const methodOk = !rule.match.method || rule.match.method === session.method;
+    return methodOk && matchUrl(rule.match.urlPattern, session.url);
+  });
+  $('#related-mock-tbody').innerHTML = related.map((rule) => `
+    <tr>
+      <td><button class="btn small ${rule.enabled ? 'primary' : ''}" data-related-toggle="${rule.id}">${rule.enabled ? '启用中' : '已停用'}</button></td>
+      <td>${escapeHtml(rule.name)}</td>
+      <td><span class="badge mock">${rule.scope}</span></td>
+      <td>${rule.match.method || 'ANY'} ${escapeHtml(rule.match.urlPattern)}</td>
+      <td>${rule.hitCount}</td>
+    </tr>`).join('') || '<tr><td colspan="5" style="color:#64748b">暂无相关规则，点右上角「添加 Mock」创建</td></tr>';
+
+  $$('[data-related-toggle]').forEach((button) => button.addEventListener('click', async () => {
+    const rule = state.rules.find((item) => item.id === button.dataset.relatedToggle);
+    if (!rule.enabled && related.some((item) => item.enabled)) {
+      if (!confirm('同一请求最多启用一条 Mock，启用后将自动停用当前已启用的规则，是否继续？')) return;
+    }
+    await api(`/api/mock-rules/${rule.id}/toggle`, {
+      method: 'POST',
+      body: { context: { url: session.url, method: session.method } },
+    });
+    await loadRules();
+    await loadSessions();
+  }));
+}
+
+function openAddMockDialog(session) {
+  $('#dlg-name').value = `Mock · ${session.method} ${session.path}`;
+  $('#dlg-scope').value = 'device';
+  $('#dlg-method').value = session.method;
+  $('#dlg-url').value = session.url;
+  $('#dlg-status').value = session.status ?? 200;
+  $('#dlg-headers').value = JSON.stringify(session.responseHeaders ?? { 'content-type': 'application/json' }, null, 2);
+  $('#dlg-body').value = prettyJson(session.responseBody?.text ?? '') || session.responseBody?.base64 || '';
+  $('#dlg-delay').value = 0;
+  $('#mock-modal').classList.remove('hidden');
+}
+
+$('#mock-modal-close').addEventListener('click', () => $('#mock-modal').classList.add('hidden'));
+$('#mock-modal-cancel').addEventListener('click', () => $('#mock-modal').classList.add('hidden'));
+$('#mock-modal').addEventListener('click', (event) => {
+  if (event.target.id === 'mock-modal') $('#mock-modal').classList.add('hidden');
+});
+
+$('#mock-modal-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const session = state.currentDetail;
+  await api('/api/mock-rules', {
+    method: 'POST',
+    body: {
+      name: $('#dlg-name').value,
+      scope: $('#dlg-scope').value,
+      deviceId: $('#dlg-scope').value === 'device' ? session.deviceId : undefined,
+      match: { method: $('#dlg-method').value, urlPattern: $('#dlg-url').value },
+      response: {
+        status: Number($('#dlg-status').value),
+        headers: JSON.parse($('#dlg-headers').value || '{}'),
+        body: $('#dlg-body').value,
+        delayMs: Number($('#dlg-delay').value || 0),
+      },
+      enabled: true,
+    },
+  });
+  $('#mock-modal').classList.add('hidden');
+  await loadRules();
+  await loadSessions();
 });
 
 ['filter-device', 'filter-method', 'filter-status', 'filter-keyword', 'filter-mocked'].forEach((id) => {
@@ -288,6 +470,9 @@ $('#btn-refresh').addEventListener('click', loadSessions);
 $('#btn-clear-sessions').addEventListener('click', async () => {
   if (!confirm('清空当前内存中的全部会话？')) return;
   await api('/api/sessions', { method: 'DELETE' });
+  state.selectedId = null;
+  state.currentDetail = null;
+  $('#session-detail').innerHTML = '<div class="empty-tip">点击左侧会话查看详情</div>';
   await loadSessions();
 });
 $('#live-pause').addEventListener('change', (event) => { state.livePaused = event.target.checked; });
@@ -298,8 +483,7 @@ function debounce(fn, delay) {
 }
 
 async function refreshAll() {
-  const jobs = [loadRegisterCode(), loadDevices()];
-  if (state.currentTab === 'mock') jobs.push(loadRules());
+  const jobs = [loadRegisterCode(), loadDevices(), loadRules()];
   if (state.currentTab === 'sessions') jobs.push(loadSessions());
   await Promise.allSettled(jobs);
 }

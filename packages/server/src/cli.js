@@ -50,8 +50,14 @@ export async function runCli(argv = process.argv.slice(2)) {
     console.log(`  数据目录:  ${path.resolve(server.config.dataDir)}`);
     console.log('');
     const shutdown = async () => {
-      await server.close();
-      process.exit(0);
+      const forceExit = setTimeout(() => process.exit(0), 3000);
+      forceExit.unref();
+      try {
+        await server.close();
+      } finally {
+        clearTimeout(forceExit);
+        process.exit(0);
+      }
     };
     process.on('SIGINT', shutdown);
     process.on('SIGTERM', shutdown);

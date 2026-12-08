@@ -29,4 +29,23 @@ export class MockEngine {
       lastHitAt: Date.now(),
     });
   }
+
+  relatedRules(rules, url, method) {
+    const upperMethod = (method ?? '').toUpperCase();
+    return rules.filter((rule) => {
+      const methodMatch = !rule.match.method || rule.match.method.toUpperCase() === upperMethod;
+      return methodMatch && matchUrl(rule.match.urlPattern, url);
+    });
+  }
+
+  disableOthers(keepRule, context) {
+    if (!context?.url) return [];
+    const disabled = [];
+    const candidates = this.store.listMockRules().filter((rule) => rule.enabled && rule.id !== keepRule.id);
+    for (const rule of this.relatedRules(candidates, context.url, context.method)) {
+      this.store.updateMockRule(rule.id, { enabled: false });
+      disabled.push(rule.id);
+    }
+    return disabled;
+  }
 }

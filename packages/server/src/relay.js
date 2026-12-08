@@ -77,6 +77,9 @@ export function createRelayHandler(deps) {
   const { persistentStore, sessionStore, mockEngine, hub, config } = deps;
 
   return async function relayHandler(request, reply) {
+    if (request.method === 'OPTIONS') {
+      return reply.code(204).send();
+    }
     const requestId = request.headers[HEADERS.requestId] || randomId('req');
     const deviceId = request.headers[HEADERS.deviceId];
     const deviceToken = request.headers[HEADERS.deviceToken];

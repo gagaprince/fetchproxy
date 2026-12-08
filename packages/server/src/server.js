@@ -37,7 +37,11 @@ export async function createServer(options = {}) {
   const mockEngine = new MockEngine(persistentStore);
   const hub = new EventHub();
 
-  const app = Fastify({ logger: { level: options.logLevel ?? 'info' }, bodyLimit: 50 * 1024 * 1024 });
+  const app = Fastify({
+    logger: { level: options.logLevel ?? 'info' },
+    bodyLimit: 50 * 1024 * 1024,
+    forceClose: true,
+  });
   await app.register(cors, {
     origin: true,
     allowedHeaders: [
@@ -212,6 +216,9 @@ export async function createServer(options = {}) {
       updatedAt: now,
     };
     persistentStore.createMockRule(rule);
+    if (rule.enabled) {
+      mockEngine.disableOthers(rule, { url: rule.match.urlPattern, method: rule.match.method });
+    }
     hub.broadcast('mock-rule.updated', { id: rule.id });
     reply.code(201).send(rule);
   });
@@ -226,9 +233,15 @@ export async function createServer(options = {}) {
   app.post('/api/mock-rules/:id/toggle', async (request, reply) => {
     const current = persistentStore.getMockRule(request.params.id);
     if (!current) return reply.code(404).send({ error: { code: 'RULE_NOT_FOUND', message: 'mock rule not found' } });
-    const rule = persistentStore.updateMockRule(current.id, { enabled: !current.enabled });
+    const enabling = !current.enabled;
+    let rule = persistentStore.updateMockRule(current.id, { enabled: enabling });
+    let disabledIds = [];
+    if (enabling) {
+      disabledIds = mockEngine.disableOthers(rule, request.body?.context ?? { url: rule.match.urlPattern, method: rule.match.method });
+      rule = persistentStore.getMockRule(current.id);
+    }
     hub.broadcast('mock-rule.updated', { id: rule.id });
-    reply.send(rule);
+    reply.send({ ...rule, disabledIds });
   });
 
   app.delete('/api/mock-rules/:id', async (request, reply) => {
