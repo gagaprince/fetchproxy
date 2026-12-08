@@ -1,8 +1,8 @@
 # FetchProxy 抓包平台 — 技术设计文档
 
-> 状态：待 Review（评审通过后进入实现阶段）
+> 状态：M1 已实现并持续迭代（设计文档 01 ~ 05，使用文档 06）
 > 版本：v0.1（协议版本 Proto v1）
-> 产品名 / npm 包名：FetchProxy（协议 Proto v1，决策已确认，进入 M1 实现）
+> 产品名 / npm 包名：FetchProxy（协议 Proto v1）
 
 ## 1. 这是什么
 
@@ -23,6 +23,7 @@
 | [03-server.md](./03-server.md) | Node 平台服务端：设备注册服务、转发引擎、存储、REST/WS API、注册中心与设备管理看板、CLI 与 npm 发包 | 技术选型、存储方案、API 设计 |
 | [04-sdks.md](./04-sdks.md) | 各端上报 SDK：设备注册与持久身份、Web 悬浮球、Vite/Webpack 插件、Android、iOS，含降级策略 | 各端拦截方案可行性、接入成本 |
 | [05-roadmap.md](./05-roadmap.md) | 里程碑排期、风险清单、待确认问题 | 排期与取舍、需要你拍板的决策点 |
+| [06-usage.md](./06-usage.md) | **使用手册**：环境要求、平台启动与配置、设备注册审批、Web SDK / Vite 插件接入、看板与 Mock 操作、典型场景、CLI、故障排查 | 实际接入与日常使用，命令与代码严格对齐当前实现 |
 
 ## 3. 评审建议顺序
 
@@ -30,6 +31,7 @@
 2. 重点 review [02-protocol.md](./02-protocol.md)，协议一旦发布就是所有端的共同契约，改动成本最高；
 3. 再看服务端与 SDK 设计是否满足协议；
 4. 最后在 [05-roadmap.md](./05-roadmap.md) 末尾的「待确认问题」上拍板。
+5. 只想快速上手 / 接入使用，直接看 [06-usage.md](./06-usage.md)。
 
 ## 4. 一句话方案
 

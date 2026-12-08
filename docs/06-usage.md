@@ -1,0 +1,328 @@
+# 06 · 使用文档（FetchProxy 操作手册）
+
+> 面向实际使用方（前端 / 客户端开发、测试）的操作手册，只讲怎么装、怎么启动、怎么接入、怎么用。架构与协议设计请看 `01` ~ `05` 号文档。
+>
+> 适用范围：**仅限开发 / 测试环境**；当前只支持 HTTP/HTTPS，不支持 WebSocket。
+
+## 1. 环境要求
+
+| 项 | 要求 |
+| --- | --- |
+| Node.js | ≥ 20 LTS（开发机实测 Node 22 可用） |
+| 网络 | 设备与运行平台的电脑在同一局域网（单机调试用 localhost 即可） |
+| 浏览器 | 任意现代浏览器（Chrome / Edge / Safari） |
+| 证书 | **不需要安装任何证书**，也不需要配置系统代理 |
+
+## 2. 启动平台服务
+
+### 2.1 源码方式（当前仓库）
+
+```bash
+cd fetchproxy
+npm install        # 首次运行需要；如遇全局 npm 缓存权限问题，加 --cache ./.npm-cache
+npm start -- --port 8200
+```
+
+启动成功后终端会打印：
+
+```
+FetchProxy 抓包平台已启动（仅限开发 / 测试环境使用）
+  本机看板:  http://localhost:8200
+  局域网:    http://192.168.1.23:8200
+  监听:      0.0.0.0:8200
+  数据目录:  /.../fetchproxy/.fetchproxy
+```
+
+- 本机打开 `http://localhost:8200` 进入看板；
+- 手机 / 其他电脑用「局域网」那一行的地址访问；
+- 停止服务：在该终端按 `Ctrl+C`，会立即退出。
+
+### 2.2 启动参数
+
+| 参数 | 默认值 | 说明 |
+| --- | --- | --- |
+| `--port` | `8200` | 监听端口 |
+| `--host` | `0.0.0.0` | 监听地址，只想本机访问可设 `127.0.0.1` |
+| `--config` | 无 | 配置文件路径（见 2.3） |
+| `--data-dir` | `./.fetchproxy` | 持久化数据目录（设备、注册码、Mock 规则） |
+
+示例：
+
+```bash
+npm start -- --port 9000 --host 0.0.0.0 --data-dir ./.fetchproxy
+```
+
+### 2.3 配置文件（可选）
+
+通过 `--config` 指定，支持 `.js` / `.json`：
+
+```js
+// fetchproxy.config.js
+export default {
+  port: 8200,
+  host: '0.0.0.0',
+  dataDir: '.fetchproxy',
+  session: { maxSessions: 5000, maxBodySize: 1048576 },
+  registration: { manualRegister: true }, // false = 只允许扫码/注册码入网
+  defaults: {
+    targetAllowlist: [],                  // 配置后只允许转发到匹配域名，如 ['*.example.com']
+    targetBlocklist: [],
+    rateLimitPerMinute: 600,
+    timeoutMs: 30000,
+  },
+  maskRules: {
+    fields: ['password', 'token', 'authorization', 'secret', 'idCard', 'bankCard'],
+    regexes: [],
+  },
+};
+```
+
+```bash
+npm start -- --config ./fetchproxy.config.js
+```
+
+> 配置文件就是一个普通 ESM 模块，直接 `export default` 配置对象即可；`.json` 文件直接写同结构对象。
+
+### 2.4 数据存在哪里
+
+| 数据 | 存储位置 | 重启后 |
+| --- | --- | --- |
+| 设备、注册码、Mock 规则 | `.fetchproxy/` 下 SQLite（装不上原生模块时自动降级 JSON 文件） | 保留 |
+| 抓包会话 | 内存环形缓冲（默认最多 5000 条） | 清空 |
+
+### 2.5 用内置示例快速验证（可选）
+
+仓库自带一个 Vite 示例工程 `examples/web-demo`，平台启动后另开一个终端执行：
+
+```bash
+# 在仓库根目录
+npm run dev --workspace=web-demo
+```
+
+- 示例固定监听 `5280` 端口（`--strictPort`），浏览器打开 `http://localhost:5280`；
+- 示例已通过 Vite 插件接入 SDK，平台地址指向 `http://localhost:8200`，页面右下角会出现悬浮球；
+- 首次注册为 `pending`，在看板「注册中心」审批通过后，点击页面上的 GET / POST 按钮即可在「实时会话」看到抓包记录。
+
+## 3. 设备注册与审批
+
+平台按**设备**区分流量。设备有三种状态：
+
+| 状态 | 含义 | 能否转发 |
+| --- | --- | --- |
+| `pending` | 手动注册，等待审批 | 不能，请求会被拒绝（SDK 自动直连兜底） |
+| `active` | 已激活（扫码注册或看板审批） | 能 |
+| `disabled` | 被手动禁用 | 不能 |
+
+### 3.1 方式一：扫码 / 注册码（激活即用）
+
+1. 看板打开「注册中心」，上面有长期有效的注册码和二维码，二维码内容形如
+   `http://192.168.1.23:8200/register?code=rc_xxxx`（自动使用当前访问的 IP:端口，不含 localhost）；
+2. 设备端在 SDK 配置里填入平台地址和该注册码，注册后设备直接是 `active`；
+3. 注册码长期有效、不限次数；可在注册中心点「重新生成」作废旧码。
+
+### 3.2 方式二：手动录入（适合 Web / 模拟器 / 无相机环境）
+
+1. 在页面右下角悬浮球里填入平台地址（如 `192.168.1.23:8200`，可省略 `http://`），注册码留空；
+2. 注册后设备进入 `pending`；
+3. 在看板「注册中心 → 待确认设备」点「审批通过」，或「设备管理」里把状态改为 active；
+4. 审批前业务请求保持直连，不影响开发；审批后自动开始抓包。
+
+### 3.3 设备管理
+
+- 注册中心下方和「设备管理」页都能看到全部设备：在线状态、名称、App、平台、来源、会话数、最近活跃时间；
+- 支持改名、禁用 / 启用、单台删除、勾选批量删除、一键清空所有设备；
+- App 卸载重装会按新设备重新注册（不做合并），用批量删除清理即可。
+
+## 4. Web SDK 接入
+
+### 4.1 方式一：Vite 插件（推荐，零手工配置）
+
+安装（仓库内已通过 workspace 关联，外部项目发布后直接按包名安装）：
+
+```bash
+npm i -D @fetchproxy/plugin-vite
+```
+
+`vite.config.js`：
+
+```js
+import { defineConfig } from 'vite';
+import { fetchProxy } from '@fetchproxy/plugin-vite';
+
+export default defineConfig({
+  plugins: [
+    fetchProxy({
+      platform: 'http://192.168.1.23:8200',   // 平台地址
+      app: { name: 'my-h5', platform: 'web', version: '1.0.0' },
+      // registerCode: 'rc_xxxx',             // 填入后注册即 active，不填则手动注册待审批
+      // include: ['**/api/**'],              // 只抓匹配的 URL
+      // exclude: ['**/ping'],                // 排除
+    }),
+  ],
+});
+```
+
+- 插件只在 `vite` 开发服务器（`serve`）生效，**生产构建零残留**；
+- 启动后页面右下角自动出现悬浮球，首次加载自动完成注册。
+
+### 4.2 方式二：直接使用 SDK（任意工程 / 非 Vite 环境）
+
+```bash
+npm i @fetchproxy/sdk-web
+```
+
+```js
+import { createFetchProxy } from '@fetchproxy/sdk-web';
+
+const fp = createFetchProxy({
+  platform: 'http://192.168.1.23:8200',
+  app: { name: 'my-h5', platform: 'web' },
+  include: ['**/api/**'],
+  // platform 也可以留空，完全通过悬浮球手工录入
+});
+fp.install();
+```
+
+### 4.3 配置项
+
+| 字段 | 必填 | 默认 | 说明 |
+| --- | --- | --- | --- |
+| `platform` | 否* | 无 | 平台地址；留空时用悬浮球录入 |
+| `app.name` / `app.platform` | 是 | - | 应用名与平台（web/android/ios/node） |
+| `app.bundleId` / `app.version` | 否 | - | 应用标识与版本 |
+| `registerCode` | 否 | 无 | 注册码，填了注册即 active |
+| `enabled` | 否 | `true` | 总开关，可运行时切换 |
+| `include` / `exclude` | 否 | `[]` | URL 通配符黑白名单，exclude 优先 |
+| `failover` | 否 | `direct` | 平台异常时自动直连兜底（当前版本仅支持 `direct`，字段预留扩展） |
+| `floatingBall` | 否 | `true` | 是否显示右下角悬浮球 |
+| `tags` | 否 | `{}` | 会话自定义标签 |
+
+### 4.4 实例方法
+
+```js
+fp.connect(platform, registerCode); // 手动发起注册 / 切换平台
+fp.reregister();                    // 注销本地身份并重新注册
+fp.setEnabled(false);               // 暂停抓包（请求恢复直连）
+fp.setRules('include', ['**/api/**']);
+fp.restore();                       // 完全卸载拦截，还原原生 fetch/XHR
+fp.getState();                      // 当前身份与连接状态
+```
+
+### 4.5 悬浮球说明
+
+右下角蓝色 ⚡ 圆球，点击展开面板：
+
+- 连接状态共六种：未配置、注册中...、待审批（提示去看板审批，期间请求直连）、已连接（显示设备名和 deviceId）、设备已被禁用、连接失败（显示降级次数，业务请求自动直连）；
+- 平台配置：填写 / 修改平台地址（可省略 `http://`）、选填注册码，点「连接并注册」立即注册；
+- 「重新注册」会清除本地身份并按当前填写的地址重新注册（等同于切换平台 / 注销后重注册）；
+- 抓包总开关与 include / exclude 规则（每行一个通配符）编辑；
+- 「打开看板」一键跳转到平台看板。
+
+身份持久化在浏览器 `localStorage`，刷新页面不丢失。
+
+### 4.6 拦截范围与边界
+
+- 自动拦截 `window.fetch` 与 `XMLHttpRequest`，业务代码无需改动，响应语义保持不变；
+- 平台不可达、超时、5xx 时自动降级直连，开发不会被工具阻塞；
+- 纯浏览器注入模式下无法携带 HttpOnly Cookie 等 JS 禁带头（浏览器限制），Cookie/Session 鉴权接口请使用构建插件的 devServer proxy 模式（M2 提供）。
+
+## 5. 看板使用指南
+
+访问 `http://<平台地址>:8200`，顶部四个面板，地址栏路径可直接刷新 / 收藏：
+
+| 面板 | 路径 | 用途 |
+| --- | --- | --- |
+| 注册中心 | `/` | 注册码 / 二维码、待确认设备审批、已注册设备列表 |
+| 设备管理 | `/devices` | 设备检索、改名、禁用、批量删除、一键清空 |
+| Mock 管理 | `/mocks` | 全部 Mock 规则的增删改查与启停 |
+| 实时会话 | `/sessions` | 抓包会话列表与详情 |
+
+### 5.1 实时会话
+
+- 顶部筛选：设备、HTTP 方法、状态码区间、URL 关键字、仅看 Mock、暂停实时、清空会话；
+- 左侧列表：时间、设备、方法、状态（进行中显示 `…`，出错显示红色错误码）、URL、耗时；Mock 会话带紫色 `MOCK` 标记，并提供「停止 Mock」快捷按钮；
+- 右侧详情，三个 Tab：
+  - **Request**：请求链接、Query 参数表、请求头、请求体（JSON 自动格式化），顶部「复制 cURL」一键生成 cURL 命令（HTTP/IP 访问也能复制）；
+  - **Response**：响应码、响应头、响应体（JSON 自动格式化，二进制显示 base64）；
+  - **Mock**：与当前请求相关的 Mock 规则列表，可直接启停、编辑，或点「+ 添加 Mock」。
+
+### 5.2 添加 / 编辑 Mock（会话内直接完成）
+
+1. 在会话详情的 Mock Tab 点「+ 添加 Mock」；
+2. 弹窗自动带入本次请求的方法、URL、响应状态码、响应头、响应体，可随意修改；
+3. 选择范围：仅当前设备（默认）/ 按 App / 全局，可设置响应延迟模拟慢接口；
+4. 确认添加后规则立即启用，下一次匹配请求直接返回 Mock 内容（响应带 `X-Fp-Mocked: true`，不触达真实服务）；
+5. 已有规则点「编辑」在同一弹窗修改，保存即生效。
+
+### 5.3 Mock 规则与互斥
+
+- 匹配方式：HTTP 方法（不填为任意）+ URL 通配符（`*` 单段、`**` 跨路径段，如 `**/v1/orders/*`）；
+- 优先级：设备 > App > 全局，同范围按更新时间新者优先；
+- **同一条请求最多只能有一条规则处于启用状态**：启用新规则时会自动停用与之匹配的其他规则，界面有二次确认；
+- Mock 管理页可看每条规则的命中次数与最近命中时间。
+
+## 6. 典型场景分步操作
+
+### 场景 A：前端项目第一次接入
+
+1. `npm start -- --port 8200` 启动平台，浏览器开 `http://localhost:8200`；
+2. 工程接入 Vite 插件（或 SDK），`platform` 填 `http://localhost:8200`，启动 dev server；
+3. 页面右下角悬浮球显示「等待审批」→ 看板注册中心点「审批通过」；
+4. 操作页面发请求 → 看板「实时会话」按设备查看完整请求 / 响应。
+
+### 场景 B：手机连同一台平台
+
+1. 手机与电脑连同一 WiFi，看板用电脑局域网 IP 打开（如 `http://192.168.1.23:8200`）；
+2. 注册中心复制注册码 / 二维码；App 调试面板录入平台地址 + 注册码（移动端 SDK 在 M3 提供，当前可用 H5 悬浮球验证）；
+3. 设备激活后即可在会话列表按设备筛选。
+
+### 场景 C：把某个接口 Mock 掉
+
+1. 先正常发一次请求，在实时会话里选中该会话 → Mock Tab → 「+ 添加 Mock」；
+2. 修改响应体为期望数据，确认添加；
+3. 再次请求即命中 Mock（列表出现 MOCK 标记）；点行内「停止 Mock」或在 Mock Tab 停用规则即可恢复真实请求。
+
+### 场景 D：平台故障 / 忘记启动
+
+无需处理。SDK 检测到平台不可用会自动直连真实接口，悬浮球状态变为「降级中」并计数；平台恢复后自动回到抓包链路。
+
+## 7. CLI 参考
+
+```bash
+# 启动服务
+fetchproxy start [--port 8200] [--host 0.0.0.0] [--config ./fetchproxy.config.js] [--data-dir ./.fetchproxy]
+
+# 设备运维
+fetchproxy device list [--status pending|active|disabled]
+fetchproxy device approve <deviceId>
+fetchproxy device disable <deviceId>
+fetchproxy device remove  <deviceId>
+
+# 查看当前注册码
+fetchproxy qrcode
+
+# 版本
+fetchproxy --version
+```
+
+仓库源码内等价命令：`node packages/server/bin/fetchproxy.js <上述参数>`。
+
+## 8. 故障排查
+
+| 现象 | 原因 / 处理 |
+| --- | --- |
+| 页面看不到悬浮球 | 确认访问的是自己的 dev 端口（示例固定 `5280`）；强刷 `Cmd+Shift+R`；检查插件只在 dev 模式生效 |
+| 设备一直「等待审批」 | 手动注册需要在看板注册中心审批；或在配置里填注册码注册即激活 |
+| 会话先出现 `…` 后变状态码 | 正常现象，表示请求进行中；只有红色错误码才是真失败 |
+| 请求 200 但页面报错 / 自动发了两次 | 多为旧版本缓存，强刷页面；当前版本响应已强制 `no-store` 并剥离编码 / 缓存头 |
+| 手机打不开看板 | 确认同网段、用电脑局域网 IP 而非 localhost；检查电脑防火墙是否放行端口 |
+| `better-sqlite3` 安装失败 | 不影响使用，会自动降级 JSON 文件存储，启动日志有提示 |
+| Ctrl+C 停不掉 | 当前版本已修复（强制断开连接后退出）；如遇卡死可 `lsof -i :8200` 找进程后 `kill` |
+| 端口被占用 | 换端口启动：`npm start -- --port 9000`，同步修改 SDK 的 platform 地址 |
+
+## 9. 注意事项
+
+- 平台默认监听 `0.0.0.0` 且管理 API 无鉴权，**不要暴露到公网**；
+- 脱敏字段（默认 password/token/authorization 等）只影响看板落库副本，转发给真实服务的数据保持原样；
+- 会话仅存内存，平台重启即清空；需要留存请在清空前用 HAR 导出（M2）；
+- 本工具定位为调试效率工具，禁止接入生产环境流量。
