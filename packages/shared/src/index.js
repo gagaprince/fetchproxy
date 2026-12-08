@@ -60,17 +60,101 @@ export function uuid() {
 
 export function base64UrlEncode(input) {
   const json = typeof input === 'string' ? input : JSON.stringify(input);
-  const bytes = new TextEncoder().encode(json);
+  const bytes = utf8ToBytes(json);
   let binary = '';
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  for (let i = 0; i < bytes.length; i += 3) {
+    const b1 = bytes[i];
+    const b2 = bytes[i + 1];
+    const b3 = bytes[i + 2];
+    binary += BASE64_ALPHABET[b1 >> 2];
+    binary += BASE64_ALPHABET[((b1 & 0x03) << 4) | (b2 === undefined ? 0 : b2 >> 4)];
+    binary += b2 === undefined ? '=' : BASE64_ALPHABET[((b2 & 0x0f) << 2) | (b3 === undefined ? 0 : b3 >> 6)];
+    binary += b3 === undefined ? '=' : BASE64_ALPHABET[b3 & 0x3f];
+  }
+  return binary.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
 export function base64UrlDecode(input) {
   const base64 = input.replace(/-/g, '+').replace(/_/g, '/');
-  const binary = atob(base64);
-  const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
-  return new TextDecoder().decode(bytes);
+  const bytes = [];
+  for (let i = 0; i < base64.length; i += 4) {
+    const c1 = BASE64_LOOKUP[base64.charCodeAt(i)];
+    const c2 = BASE64_LOOKUP[base64.charCodeAt(i + 1)];
+    const c3Char = base64.charAt(i + 2);
+    const c4Char = base64.charAt(i + 3);
+    const c3 = c3Char === '=' || c3Char === '' ? -1 : BASE64_LOOKUP[base64.charCodeAt(i + 2)];
+    const c4 = c4Char === '=' || c4Char === '' ? -1 : BASE64_LOOKUP[base64.charCodeAt(i + 3)];
+    bytes.push((c1 << 2) | (c2 >> 4));
+    if (c3 !== -1) bytes.push(((c2 & 0x0f) << 4) | (c3 >> 2));
+    if (c4 !== -1) bytes.push(((c3 & 0x03) << 6) | c4);
+  }
+  return bytesToUtf8(bytes);
+}
+
+const BASE64_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+const BASE64_LOOKUP = (() => {
+  const table = new Array(128).fill(-1);
+  for (let i = 0; i < BASE64_ALPHABET.length; i += 1) table[BASE64_ALPHABET.charCodeAt(i)] = i;
+  return table;
+})();
+
+function utf8ToBytes(value) {
+  const bytes = [];
+  for (let i = 0; i < value.length; i += 1) {
+    let code = value.charCodeAt(i);
+    if (code >= 0xd800 && code <= 0xdbff && i + 1 < value.length) {
+      const low = value.charCodeAt(i + 1);
+      if (low >= 0xdc00 && low <= 0xdfff) {
+        code = 0x10000 + ((code - 0xd800) << 10) + (low - 0xdc00);
+        i += 1;
+      }
+    }
+    if (code < 0x80) {
+      bytes.push(code);
+    } else if (code < 0x800) {
+      bytes.push(0xc0 | (code >> 6), 0x80 | (code & 0x3f));
+    } else if (code < 0x10000) {
+      bytes.push(0xe0 | (code >> 12), 0x80 | ((code >> 6) & 0x3f), 0x80 | (code & 0x3f));
+    } else {
+      bytes.push(
+        0xf0 | (code >> 18),
+        0x80 | ((code >> 12) & 0x3f),
+        0x80 | ((code >> 6) & 0x3f),
+        0x80 | (code & 0x3f),
+      );
+    }
+  }
+  return bytes;
+}
+
+function bytesToUtf8(bytes) {
+  let output = '';
+  let i = 0;
+  while (i < bytes.length) {
+    const first = bytes[i];
+    if (first < 0x80) {
+      output += String.fromCharCode(first);
+      i += 1;
+    } else if (first < 0xe0) {
+      output += String.fromCharCode(((first & 0x1f) << 6) | (bytes[i + 1] & 0x3f));
+      i += 2;
+    } else if (first < 0xf0) {
+      output += String.fromCharCode(
+        ((first & 0x0f) << 12) | ((bytes[i + 1] & 0x3f) << 6) | (bytes[i + 2] & 0x3f),
+      );
+      i += 3;
+    } else {
+      const code =
+        ((first & 0x07) << 18)
+        | ((bytes[i + 1] & 0x3f) << 12)
+        | ((bytes[i + 2] & 0x3f) << 6)
+        | (bytes[i + 3] & 0x3f);
+      const adjusted = code - 0x10000;
+      output += String.fromCharCode(0xd800 + (adjusted >> 10), 0xdc00 + (adjusted & 0x3ff));
+      i += 4;
+    }
+  }
+  return output;
 }
 
 export function encodeEnvelope(envelope) {

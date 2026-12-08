@@ -1,0 +1,14 @@
+{
+  "name": "@fetchproxy/plugin-webpack",
+  "version": "0.1.0",
+  "main": "./src/index.cjs",
+  "exports": {
+    ".": "./src/index.cjs"
+  },
+  "dependencies": {
+    "@fetchproxy/sdk-web": "0.1.0"
+  },
+  "peerDependencies": {
+    "webpack": ">=5"
+  }
+}

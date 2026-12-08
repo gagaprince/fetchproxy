@@ -1,0 +1,308 @@
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createServer } from '../packages/server/src/server.js';
+import { createProxyEngine, IDENTITY_KEY, pickHeader, appendQuery } from '../packages/core/src/index.js';
+import { base64UrlEncode, base64UrlDecode, encodeEnvelope } from '../packages/shared/src/index.js';
+import FetchProxyWebpackPlugin from '../packages/plugin-webpack/src/index.cjs';
+
+const PORT = 8322;
+const TARGET_PORT = 9192;
+const BASE = `http://127.0.0.1:${PORT}`;
+const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fetchproxy-sdk-smoke-'));
+const results = [];
+const check = (name, condition) => {
+  assert.ok(condition, name);
+  results.push(name);
+};
+
+const target = http.createServer((req, res) => {
+  if (req.url.startsWith('/api/local')) {
+    res.setHeader('content-type', 'application/json');
+    res.end(JSON.stringify({ ok: true, from: 'real-target', query: req.url.includes('?') ? req.url.slice(req.url.indexOf('?') + 1) : '' }));
+    return;
+  }
+  res.statusCode = 404;
+  res.end('not found');
+});
+await new Promise((resolve) => target.listen(TARGET_PORT, '127.0.0.1', resolve));
+const server = await createServer({ port: PORT, host: '127.0.0.1', dataDir, logLevel: 'silent' });
+
+function memoryStorage() {
+  const map = new Map();
+  return {
+    getItem: (key) => (map.has(key) ? map.get(key) : null),
+    setItem: (key, value) => map.set(key, String(value)),
+    removeItem: (key) => map.delete(key),
+    map,
+  };
+}
+
+function createEngine(storage, config = {}) {
+  return createProxyEngine({
+    config: { app: { name: 'sdk-smoke', platform: 'weapp' }, ...config },
+    sdk: { name: 'sdk-smoke', version: '0.1.0' },
+    storage,
+    jsonRequest: async ({ url, method, headers, body }) => {
+      const response = await fetch(url, { method, headers, body });
+      return {
+        statusCode: response.status,
+        getHeader: (name) => response.headers.get(name),
+        body: await response.json().catch(() => null),
+      };
+    },
+    rawRequest: async (relay) => {
+      const response = await fetch(relay.url, {
+        method: relay.method,
+        headers: relay.headers,
+        body: relay.body,
+      });
+      return {
+        statusCode: response.status,
+        getHeader: (name) => response.headers.get(name),
+        raw: response,
+      };
+    },
+    fingerprint: () => ({ os: 'node', deviceModel: 'ci' }),
+    clientInfo: () => ({ platform: 'weapp', page: 'pages/index' }),
+  });
+}
+
+// 1. 纯 base64 实现支持中文 / emoji 往返，不依赖 btoa / TextEncoder
+const unicode = '抓包平台-FetchProxy-😀-émoji';
+check('base64url 中文与 emoji 往返一致', base64UrlDecode(base64UrlEncode(unicode)) === unicode);
+const envelopeRoundtrip = JSON.parse(Buffer.from(encodeEnvelope({ rid: 'r1', method: 'GET', url: 'http://x/抓包' }).replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8'));
+check('信封编码可被标准 base64 解码', envelopeRoundtrip.url === 'http://x/抓包' && envelopeRoundtrip.v === 1);
+check('pickHeader 大小写不敏感', pickHeader({ 'Content-Type': 'application/json' }, 'content-type') === 'application/json');
+check('appendQuery 拼接并编码参数', appendQuery('http://x/a', { q: '1 2', z: null }).includes('q=1%202'));
+
+// 2. 引擎注册：手动注册 → pending，dispatch 走兜底
+const storage = memoryStorage();
+const engine = createEngine(storage, { platform: BASE });
+const identity = await engine.connect();
+check('手动注册状态为 pending', identity.status === 'pending' && engine.getState().status === 'pending');
+const fallbackMarker = { via: 'fallback' };
+const blocked = await engine.dispatch(
+  { method: 'GET', url: `http://127.0.0.1:${TARGET_PORT}/api/local` },
+  async () => fallbackMarker,
+);
+check('pending 设备 dispatch 自动兜底', blocked === fallbackMarker);
+
+// 3. 审批后 dispatch 透传真实响应，引擎状态自动转 active
+await fetch(`${BASE}/api/devices/${identity.deviceId}`, {
+  method: 'PATCH',
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({ status: 'active' }),
+});
+const relayResponse = await engine.dispatch(
+  { method: 'GET', url: `http://127.0.0.1:${TARGET_PORT}/api/local` },
+  async () => fallbackMarker,
+);
+check('active 设备 dispatch 返回真实响应', relayResponse.status === 200 && (await relayResponse.json()).from === 'real-target');
+check('成功透传后引擎状态同步为 active', engine.getState().status === 'active');
+
+// 4. include 规则不匹配时不抓包
+engine.setRules('include', ['**/never-match/**']);
+const skipped = await engine.dispatch(
+  { method: 'GET', url: `http://127.0.0.1:${TARGET_PORT}/api/local` },
+  async () => fallbackMarker,
+);
+check('include 不匹配走兜底', skipped === fallbackMarker);
+engine.setRules('include', []);
+
+// 5. 平台不可达时 dispatch 失败自动兜底并计数
+const deadStorage = memoryStorage();
+deadStorage.setItem(IDENTITY_KEY, JSON.stringify({
+  platform: 'http://127.0.0.1:1',
+  deviceId: identity.deviceId,
+  deviceToken: identity.deviceToken,
+  status: 'active',
+}));
+const deadEngine = createEngine(deadStorage, { platform: 'http://127.0.0.1:1' });
+const deadResult = await deadEngine.dispatch(
+  { method: 'GET', url: `http://127.0.0.1:${TARGET_PORT}/api/local` },
+  async () => fallbackMarker,
+);
+check('平台不可达自动兜底', deadResult === fallbackMarker);
+check('兜底次数累加', deadEngine.getState().failoverCount === 1);
+
+// 6. 回调式 hook（wx.request / uni.request 风格）
+function callbackNative(options) {
+  fetch(options.url, {
+    method: options.method,
+    headers: options.header,
+    body: typeof options.data === 'string' ? options.data : undefined,
+  })
+    .then(async (response) => options.success({
+      statusCode: response.status,
+      header: Object.fromEntries(response.headers.entries()),
+      data: await response.json().catch(() => null),
+    }))
+    .catch((error) => options.fail({ errMsg: String(error) }));
+  return { abort() {} };
+}
+const hookedCallback = engine.createCallbackHook(callbackNative);
+const callbackOutcome = await new Promise((resolve, reject) => {
+  const outcome = {};
+  hookedCallback({
+    url: `http://127.0.0.1:${TARGET_PORT}/api/local`,
+    method: 'GET',
+    success: (res) => { outcome.success = res; },
+    fail: reject,
+    complete: (res) => { outcome.complete = res; resolve(outcome); },
+  });
+});
+check('回调式 hook success/complete 均收到真实响应',
+  callbackOutcome.success.data.from === 'real-target' && callbackOutcome.complete.data.from === 'real-target');
+
+// 6.1 回调式 hook：平台返回错误头时自动重新发起原始请求
+const pendingStorage = memoryStorage();
+const pendingIdentity = await (await fetch(`${BASE}/api/devices/register`, {
+  method: 'POST',
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({ clientId: `ci-${Date.now()}`, app: { name: 'sdk-smoke', platform: 'weapp' }, fingerprint: {} }),
+})).json();
+pendingStorage.setItem(IDENTITY_KEY, JSON.stringify({
+  platform: BASE,
+  deviceId: pendingIdentity.deviceId,
+  deviceToken: pendingIdentity.deviceToken,
+  status: 'pending',
+}));
+const pendingEngine = createEngine(pendingStorage);
+let nativeCalls = 0;
+const fallbackNative = (options) => {
+  nativeCalls += 1;
+  if (options.url.includes('/capture/v1/relay')) return callbackNative(options);
+  setImmediate(() => options.success({ statusCode: 200, header: {}, data: { via: 'direct-fallback' } }));
+  return { abort() {} };
+};
+const pendingHooked = pendingEngine.createCallbackHook(fallbackNative);
+const fallbackOutcome = await new Promise((resolve, reject) => {
+  pendingHooked({
+    url: `http://127.0.0.1:${TARGET_PORT}/api/local`,
+    method: 'GET',
+    success: resolve,
+    fail: reject,
+  });
+});
+check('回调式 hook 错误头触发原始请求重发', fallbackOutcome.data.via === 'direct-fallback' && nativeCalls === 2);
+
+// 6.2 回调式 hook：relay 网络失败时兜底重发
+let failCalls = 0;
+const flakyNative = (options) => {
+  failCalls += 1;
+  if (options.url.includes('/capture/v1/relay')) {
+    setImmediate(() => options.fail({ errMsg: 'request:fail' }));
+    return { abort() {} };
+  }
+  setImmediate(() => options.success({ statusCode: 200, header: {}, data: { via: 'direct-fallback' } }));
+  return { abort() {} };
+};
+const flakyOutcome = await new Promise((resolve, reject) => {
+  engine.createCallbackHook(flakyNative)({
+    url: `http://127.0.0.1:${TARGET_PORT}/api/local`,
+    method: 'GET',
+    success: resolve,
+    fail: reject,
+  });
+});
+check('回调式 hook 网络失败触发兜底', flakyOutcome.data.via === 'direct-fallback' && failCalls === 2);
+
+// 7. Promise 式 hook（Taro 风格）
+function promiseNative(options) {
+  return fetch(options.url, {
+    method: options.method,
+    headers: options.header,
+    body: typeof options.data === 'string' ? options.data : undefined,
+  }).then(async (response) => ({
+    statusCode: response.status,
+    header: Object.fromEntries(response.headers.entries()),
+    data: await response.json().catch(() => null),
+  }));
+}
+const promiseResult = await engine.createPromiseHook(promiseNative)({
+  url: `http://127.0.0.1:${TARGET_PORT}/api/local`,
+  method: 'GET',
+});
+check('Promise 式 hook 透传成功', promiseResult.data.from === 'real-target');
+
+// 7.1 Promise 式 hook 失败兜底
+const promiseFlaky = (options) => {
+  if (options.url.includes('/capture/v1/relay')) return Promise.reject(new Error('network down'));
+  return promiseNative(options);
+};
+const promiseFallback = await engine.createPromiseHook(promiseFlaky)({
+  url: `http://127.0.0.1:${TARGET_PORT}/api/local`,
+  method: 'GET',
+});
+check('Promise 式 hook 失败自动兜底', promiseFallback.data.from === 'real-target');
+
+// 7.2 GET 请求的 data 对象合并进 URL 查询串
+const withQuery = await engine.createPromiseHook(promiseNative)({
+  url: `http://127.0.0.1:${TARGET_PORT}/api/local`,
+  method: 'GET',
+  data: { page: 2, size: 10 },
+});
+check('GET data 合并为查询参数', withQuery.data.query.includes('page=2') && withQuery.data.query.includes('size=10'));
+
+// 8. webpack 插件：开发模式注入虚拟入口并挂 loader，生产模式零残留
+const factoryTaps = {};
+const entryCalls = [];
+const fakeWebpack = {
+  EntryPlugin: class FakeEntryPlugin {
+    constructor(context, request, options) { entryCalls.push({ context, request, options }); }
+    apply() {}
+  },
+};
+const compiler = {
+  options: { mode: 'development', context: '/project' },
+  webpack: fakeWebpack,
+  hooks: {
+    normalModuleFactory: {
+      tap: (_name, fn) => {
+        factoryTaps.nmf = fn;
+      },
+    },
+  },
+};
+const plugin = new FetchProxyWebpackPlugin({ platform: BASE, app: { name: 'wp', platform: 'web' } });
+plugin.apply(compiler);
+const factory = {
+  hooks: {
+    beforeResolve: { tap: (_name, fn) => { factoryTaps.beforeResolve = fn; } },
+    afterResolve: { tap: (_name, fn) => { factoryTaps.afterResolve = fn; } },
+  },
+};
+factoryTaps.nmf(factory);
+const resolveData = { request: '@fetchproxy/virtual-entry' };
+factoryTaps.beforeResolve(resolveData);
+check('webpack 虚拟请求重写到占位文件', resolveData.request.endsWith('virtual-entry.js'));
+const afterData = { createData: { resource: resolveData.request, loaders: [] } };
+factoryTaps.afterResolve(afterData);
+check('webpack 虚拟入口挂载注入 loader', afterData.createData.loaders[0].loader.endsWith('loader.cjs')
+  && afterData.createData.loaders[0].options.config.platform === BASE);
+check('webpack 插件注册了独立入口', entryCalls[0].request === '@fetchproxy/virtual-entry' && entryCalls[0].options.name === 'fetchproxy-init');
+
+const prodTaps = {};
+const prodCompiler = {
+  options: { mode: 'production', context: '/project' },
+  webpack: fakeWebpack,
+  hooks: { normalModuleFactory: { tap: (_name, fn) => { prodTaps.fn = fn; } } },
+};
+new FetchProxyWebpackPlugin({ platform: BASE }).apply(prodCompiler);
+check('生产模式 webpack 插件零注入', prodTaps.fn === undefined && entryCalls.length === 1);
+
+// 8.1 loader 产出的源码包含 SDK 初始化
+const loaderPath = '../packages/plugin-webpack/src/loader.cjs';
+const loader = (await import(`${loaderPath}?t=${Date.now()}`)).default;
+const source = loader.call({ getOptions: () => ({ config: { platform: BASE } }) });
+check('loader 生成 SDK 初始化代码', source.includes('createFetchProxy') && source.includes('fp.install()') && source.includes(BASE));
+
+await server.close();
+target.close();
+fs.rmSync(dataDir, { recursive: true, force: true });
+
+console.log('\n✅ SDK 冒烟测试全部通过：');
+for (const name of results) console.log(`  - ${name}`);

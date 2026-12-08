@@ -1,0 +1,13 @@
+{
+  "name": "@fetchproxy/sdk-uniapp",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "dependencies": {
+    "@fetchproxy/core": "0.1.0",
+    "@fetchproxy/shared": "0.1.0"
+  }
+}

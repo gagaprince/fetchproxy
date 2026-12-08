@@ -1,21 +1,3 @@
-const STORAGE_KEY = 'fetchproxy:identity';
-
-export function loadIdentity() {
-  try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null');
-  } catch {
-    return null;
-  }
-}
-
-export function saveIdentity(identity) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(identity));
-}
-
-export function clearIdentity() {
-  localStorage.removeItem(STORAGE_KEY);
-}
-
 export function mountPanel(controller) {
   const host = document.createElement('div');
   host.id = 'fetchproxy-host';

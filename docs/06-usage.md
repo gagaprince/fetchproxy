@@ -11,6 +11,7 @@
 | Node.js | ≥ 20 LTS（开发机实测 Node 22 可用） |
 | 网络 | 设备与运行平台的电脑在同一局域网（单机调试用 localhost 即可） |
 | 浏览器 | 任意现代浏览器（Chrome / Edge / Safari） |
+| 小程序 | 微信开发者工具 / HBuilderX / Taro 任意一套，开发版或模拟器调试 |
 | 证书 | **不需要安装任何证书**，也不需要配置系统代理 |
 
 ## 2. 启动平台服务
@@ -122,10 +123,10 @@ npm run dev --workspace=web-demo
 
 ### 3.2 方式二：手动录入（适合 Web / 模拟器 / 无相机环境）
 
-1. 在页面右下角悬浮球里填入平台地址（如 `192.168.1.23:8200`，可省略 `http://`），注册码留空；
+1. Web 端在页面右下角悬浮球填入平台地址（如 `192.168.1.23:8200`，可省略 `http://`），注册码留空；小程序端在 SDK 配置里只填 `platform`、不填 `registerCode`；
 2. 注册后设备进入 `pending`；
 3. 在看板「注册中心 → 待确认设备」点「审批通过」，或「设备管理」里把状态改为 active；
-4. 审批前业务请求保持直连，不影响开发；审批后自动开始抓包。
+4. 审批前业务请求保持直连，不影响开发；审批后下一次请求自动开始抓包，无需重启应用。
 
 ### 3.3 设备管理
 
@@ -133,11 +134,27 @@ npm run dev --workspace=web-demo
 - 支持改名、禁用 / 启用、单台删除、勾选批量删除、一键清空所有设备；
 - App 卸载重装会按新设备重新注册（不做合并），用批量删除清理即可。
 
-## 4. Web SDK 接入
+## 4. SDK 接入
 
-### 4.1 方式一：Vite 插件（推荐，零手工配置）
+### 4.0 统一拦截层（先了解这一层）
 
-安装（仓库内已通过 workspace 关联，外部项目发布后直接按包名安装）：
+所有端共用同一套拦截内核，差异只在「被 hook 的网络 API」：
+
+| 包 | 适用场景 | 被替换的 API |
+| --- | --- | --- |
+| `@fetchproxy/core` | 统一拦截层（一般不直接使用） | 注册、心跳、信封编解码、转发、兜底、规则匹配 |
+| `@fetchproxy/sdk-web` | 浏览器 Web | `window.fetch`、`XMLHttpRequest` |
+| `@fetchproxy/plugin-vite` | Vite 工程自动注入 sdk-web | 构建期虚拟入口 |
+| `@fetchproxy/plugin-webpack` | Webpack 5 工程自动注入 sdk-web | 构建期虚拟入口 |
+| `@fetchproxy/sdk-weapp` | 微信小程序 | `wx.request` |
+| `@fetchproxy/sdk-uniapp` | UniApp（H5 / 各家小程序 / App） | `uni.request` |
+| `@fetchproxy/sdk-taro` | Taro（H5 / 各家小程序 / RN） | `Taro.request` |
+
+统一行为：平台不可达、设备待审批 / 被禁用时自动回退到原始请求，开发不被阻塞；身份持久化在各端本地存储（浏览器 localStorage / 小程序 Storage），刷新或重启不丢失。
+
+> 仓库内各包已通过 npm workspaces 关联，根目录执行一次 `npm install` 即可互相引用；外部项目等 npm 发版后按下面的包名直接安装。
+
+### 4.1 Web · Vite 插件（推荐，零手工配置）
 
 ```bash
 npm i -D @fetchproxy/plugin-vite
@@ -165,7 +182,36 @@ export default defineConfig({
 - 插件只在 `vite` 开发服务器（`serve`）生效，**生产构建零残留**；
 - 启动后页面右下角自动出现悬浮球，首次加载自动完成注册。
 
-### 4.2 方式二：直接使用 SDK（任意工程 / 非 Vite 环境）
+### 4.2 Web · Webpack 插件（webpack 5）
+
+```bash
+npm i -D @fetchproxy/plugin-webpack
+```
+
+CJS 配置（`webpack.config.js`）：
+
+```js
+const { FetchProxyWebpackPlugin } = require('@fetchproxy/plugin-webpack');
+
+module.exports = {
+  mode: 'development',
+  plugins: [
+    new FetchProxyWebpackPlugin({
+      platform: 'http://192.168.1.23:8200',
+      app: { name: 'my-web', platform: 'web' },
+      // registerCode: 'rc_xxxx',
+      // include: ['**/api/**'],
+    }),
+  ],
+};
+```
+
+ESM 配置（`webpack.config.mjs`）写法相同：`import FetchProxyWebpackPlugin from '@fetchproxy/plugin-webpack'`。
+
+- 插件仅在 `mode !== 'production'` 时注入，生产构建零残留；
+- 不需要手工改业务入口，插件通过独立虚拟入口自动初始化 sdk-web。
+
+### 4.3 Web · 裸 SDK（任意工程 / 非 Vite / 非 Webpack）
 
 ```bash
 npm i @fetchproxy/sdk-web
@@ -183,32 +229,112 @@ const fp = createFetchProxy({
 fp.install();
 ```
 
-### 4.3 配置项
+### 4.4 微信小程序 SDK
+
+```bash
+npm i @fetchproxy/sdk-weapp
+```
+
+在小程序入口 `app.js` 尽早初始化（必须早于业务的 `wx.request` 调用）：
+
+```js
+import { createWeappProxy } from '@fetchproxy/sdk-weapp';
+
+const fp = createWeappProxy({
+  platform: 'http://192.168.1.23:8200',   // 电脑局域网 IP，不能用 localhost
+  app: { name: 'my-weapp', platform: 'weapp', version: '1.0.0' },
+  // registerCode: 'rc_xxxx',             // 填注册码：注册即 active；不填：待看板审批
+  include: ['**/api/**'],
+});
+fp.install(); // 替换 wx.request；配置了 platform 时会自动发起注册
+
+App({
+  globalData: { fp },
+  onLaunch() {
+    // 也可以稍后手动注册 / 切换平台：fp.connect('http://192.168.1.23:8200', 'rc_xxxx')
+  },
+});
+```
+
+接入注意：
+
+- 微信开发者工具：「详情 → 本地设置」勾选**不校验合法域名、TLS 版本以及 HTTPS 证书**，否则局域网 HTTP 地址会被拦截；
+- 真机调试：手机与电脑连同一 WiFi，使用电脑局域网 IP；仅在开发版 / 调试模式下使用；
+- 小程序没有 DOM，**没有悬浮球**：不填注册码时设备进入 `pending`，去看板「注册中心」审批即可；审批前请求自动直连；
+- 身份保存在小程序 Storage，卸载 / 清缓存后按新设备重新注册。
+
+### 4.5 UniApp SDK
+
+```bash
+npm i @fetchproxy/sdk-uniapp
+```
+
+在 `main.js` 入口初始化，H5、微信小程序等各家小程序、App 端统一 hook `uni.request`：
+
+```js
+import { createUniappProxy } from '@fetchproxy/sdk-uniapp';
+
+const fp = createUniappProxy({
+  platform: 'http://192.168.1.23:8200',
+  app: { name: 'my-uniapp', platform: 'uniapp' },
+  // registerCode: 'rc_xxxx',
+  include: ['**/api/**'],
+});
+fp.install();
+```
+
+注意必须在任何 `uni.request` 调用之前执行；小程序产物同样需要在微信开发者工具勾选「不校验合法域名」。
+
+### 4.6 Taro SDK
+
+```bash
+npm i @fetchproxy/sdk-taro
+```
+
+在 Taro 应用入口（`app.ts` / `app.jsx`）初始化，hook Promise 风格的 `Taro.request`，同时兼容 `success/fail/complete` 回调写法：
+
+```js
+import { createTaroProxy } from '@fetchproxy/sdk-taro';
+
+const fp = createTaroProxy({
+  platform: 'http://192.168.1.23:8200',
+  app: { name: 'my-taro', platform: 'taro' },
+  // registerCode: 'rc_xxxx',
+  include: ['**/api/**'],
+});
+fp.install();
+```
+
+### 4.7 通用配置项
+
+所有 SDK 配置字段一致（`floatingBall` 仅 Web 端生效）：
 
 | 字段 | 必填 | 默认 | 说明 |
 | --- | --- | --- | --- |
-| `platform` | 否* | 无 | 平台地址；留空时用悬浮球录入 |
-| `app.name` / `app.platform` | 是 | - | 应用名与平台（web/android/ios/node） |
+| `platform` | 否* | 无 | 平台地址；Web 留空时可用悬浮球录入，小程序端建议直接填写或调 `connect()` |
+| `app.name` / `app.platform` | 是 | - | 应用名与平台标识（web / weapp / uniapp / taro / android / ios / node） |
 | `app.bundleId` / `app.version` | 否 | - | 应用标识与版本 |
 | `registerCode` | 否 | 无 | 注册码，填了注册即 active |
 | `enabled` | 否 | `true` | 总开关，可运行时切换 |
 | `include` / `exclude` | 否 | `[]` | URL 通配符黑白名单，exclude 优先 |
 | `failover` | 否 | `direct` | 平台异常时自动直连兜底（当前版本仅支持 `direct`，字段预留扩展） |
-| `floatingBall` | 否 | `true` | 是否显示右下角悬浮球 |
+| `floatingBall` | 否 | `true` | 仅 sdk-web：是否显示右下角悬浮球 |
 | `tags` | 否 | `{}` | 会话自定义标签 |
 
-### 4.4 实例方法
+### 4.8 实例方法（各端一致）
 
 ```js
-fp.connect(platform, registerCode); // 手动发起注册 / 切换平台
-fp.reregister();                    // 注销本地身份并重新注册
-fp.setEnabled(false);               // 暂停抓包（请求恢复直连）
+fp.install();                      // 安装拦截（小程序端替换 wx/uni/Taro.request）
+fp.connect(platform, registerCode);// 手动发起注册 / 切换平台
+fp.reregister();                   // 清除本地身份并重新注册
+fp.setEnabled(false);              // 暂停抓包（请求恢复直连）
 fp.setRules('include', ['**/api/**']);
-fp.restore();                       // 完全卸载拦截，还原原生 fetch/XHR
-fp.getState();                      // 当前身份与连接状态
+fp.restore();                      // 完全卸载拦截，还原原生请求 API
+fp.getState();                     // 当前身份与连接状态
+fp.onStateChange((state) => {});   // 订阅状态变化（可用来做自定义调试面板）
 ```
 
-### 4.5 悬浮球说明
+### 4.9 Web 悬浮球说明（仅 sdk-web / 两个构建插件）
 
 右下角蓝色 ⚡ 圆球，点击展开面板：
 
@@ -218,12 +344,12 @@ fp.getState();                      // 当前身份与连接状态
 - 抓包总开关与 include / exclude 规则（每行一个通配符）编辑；
 - 「打开看板」一键跳转到平台看板。
 
-身份持久化在浏览器 `localStorage`，刷新页面不丢失。
+### 4.10 拦截范围与边界
 
-### 4.6 拦截范围与边界
-
-- 自动拦截 `window.fetch` 与 `XMLHttpRequest`，业务代码无需改动，响应语义保持不变；
-- 平台不可达、超时、5xx 时自动降级直连，开发不会被工具阻塞；
+- Web：自动拦截 `window.fetch` 与 `XMLHttpRequest`；
+- 小程序三端：拦截 `wx.request` / `uni.request` / `Taro.request`；`uploadFile`、`downloadFile`、WebSocket 暂不支持；
+- 平台不可达、超时、设备待审批 / 被禁用时自动降级直连，开发不会被工具阻塞；
+- 小程序 `GET` 请求若以 `data` 传参，SDK 会自动合并到 URL 查询串后再转发；
 - 纯浏览器注入模式下无法携带 HttpOnly Cookie 等 JS 禁带头（浏览器限制），Cookie/Session 鉴权接口请使用构建插件的 devServer proxy 模式（M2 提供）。
 
 ## 5. 看板使用指南
@@ -273,8 +399,8 @@ fp.getState();                      // 当前身份与连接状态
 ### 场景 B：手机连同一台平台
 
 1. 手机与电脑连同一 WiFi，看板用电脑局域网 IP 打开（如 `http://192.168.1.23:8200`）；
-2. 注册中心复制注册码 / 二维码；App 调试面板录入平台地址 + 注册码（移动端 SDK 在 M3 提供，当前可用 H5 悬浮球验证）；
-3. 设备激活后即可在会话列表按设备筛选。
+2. H5 页面用悬浮球录入平台地址 + 注册码；微信小程序 / UniApp / Taro 工程按 4.4 ~ 4.6 接入对应 SDK，`platform` 填局域网 IP、`registerCode` 填注册码；
+3. 设备激活后即可在会话列表按设备筛选；不填注册码时先在注册中心审批。
 
 ### 场景 C：把某个接口 Mock 掉
 
@@ -316,6 +442,8 @@ fetchproxy --version
 | 会话先出现 `…` 后变状态码 | 正常现象，表示请求进行中；只有红色错误码才是真失败 |
 | 请求 200 但页面报错 / 自动发了两次 | 多为旧版本缓存，强刷页面；当前版本响应已强制 `no-store` 并剥离编码 / 缓存头 |
 | 手机打不开看板 | 确认同网段、用电脑局域网 IP 而非 localhost；检查电脑防火墙是否放行端口 |
+| 小程序请求完全不上报 | 微信开发者工具勾选「详情 → 本地设置 → 不校验合法域名、TLS 版本以及 HTTPS 证书」；确认 `fp.install()` 早于业务请求执行；`getState()` 查看设备状态 |
+| 小程序设备一直待审批 | 小程序没有悬浮球，需在看板注册中心手动审批；或在 SDK 配置 `registerCode` 注册即激活 |
 | `better-sqlite3` 安装失败 | 不影响使用，会自动降级 JSON 文件存储，启动日志有提示 |
 | Ctrl+C 停不掉 | 当前版本已修复（强制断开连接后退出）；如遇卡死可 `lsof -i :8200` 找进程后 `kill` |
 | 端口被占用 | 换端口启动：`npm start -- --port 9000`，同步修改 SDK 的 platform 地址 |
@@ -325,4 +453,6 @@ fetchproxy --version
 - 平台默认监听 `0.0.0.0` 且管理 API 无鉴权，**不要暴露到公网**；
 - 脱敏字段（默认 password/token/authorization 等）只影响看板落库副本，转发给真实服务的数据保持原样；
 - 会话仅存内存，平台重启即清空；需要留存请在清空前用 HAR 导出（M2）；
+- 小程序三端当前只拦截 `wx.request` / `uni.request` / `Taro.request`（HTTP/HTTPS），`uploadFile`、`downloadFile`、WebSocket 暂不支持；
+- 小程序平台地址必须是局域网可达的 IP，且仅适用于开发版 / 开发者工具调试，正式版受合法域名与 HTTPS 限制不可用；
 - 本工具定位为调试效率工具，禁止接入生产环境流量。

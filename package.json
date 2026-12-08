@@ -10,6 +10,6 @@
   ],
   "scripts": {
     "start": "npm run start --workspace=fetchproxy",
-    "smoke": "node scripts/smoke.mjs"
+    "smoke": "node scripts/smoke.mjs && node scripts/smoke-sdk.mjs"
   }
 }
