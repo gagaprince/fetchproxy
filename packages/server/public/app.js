@@ -37,6 +37,7 @@ window.addEventListener('popstate', () => {
 const initialTab = ROUTE_TABS[location.pathname] ?? 'register';
 state.currentTab = initialTab;
 $$('.tab').forEach((item) => item.classList.toggle('active', item.dataset.tab === initialTab));
+$$('.page').forEach((page) => page.classList.add('hidden'));
 $(`#page-${initialTab}`).classList.remove('hidden');
 
 function fmtTime(ts) {
@@ -584,7 +585,8 @@ function debounce(fn, delay) {
 }
 
 async function refreshAll() {
-  const jobs = [loadRegisterCode(), loadDevices(), loadRules()];
+  const jobs = [loadDevices(), loadRules()];
+  if (state.currentTab === 'register') jobs.unshift(loadRegisterCode());
   if (state.currentTab === 'sessions') jobs.push(loadSessions());
   await Promise.allSettled(jobs);
 }
