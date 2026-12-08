@@ -207,7 +207,7 @@ export async function createServer(options = {}) {
       match: { method: body.match.method ?? '', urlPattern: body.match.urlPattern, query: body.match.query },
       response: {
         status: body.response.status ?? 200,
-        headers: body.response.headers ?? { 'content-type': 'application/json' },
+        headers: sanitizeRuleHeaders(body.response.headers ?? { 'content-type': 'application/json' }),
         body: body.response.body ?? '',
         delayMs: body.response.delayMs ?? 0,
       },
@@ -340,4 +340,11 @@ function clientConfig(config) {
     timeoutMs: config.defaults.timeoutMs,
     maskRules: config.maskRules,
   };
+}
+
+function sanitizeRuleHeaders(headers) {
+  for (const name of ['content-encoding', 'content-length', 'transfer-encoding']) {
+    delete headers[name];
+  }
+  return headers;
 }

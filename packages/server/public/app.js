@@ -63,7 +63,22 @@ function matchUrl(pattern, url) {
 }
 
 async function copyText(text) {
-  await navigator.clipboard.writeText(text);
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return;
+    } catch {
+      // fall through to legacy path (non-secure context such as http://192.168.x.x)
+    }
+  }
+  const textarea = document.createElement('textarea');
+  textarea.value = text;
+  textarea.style.position = 'fixed';
+  textarea.style.opacity = '0';
+  document.body.appendChild(textarea);
+  textarea.select();
+  document.execCommand('copy');
+  textarea.remove();
 }
 
 async function loadRegisterCode() {
@@ -268,14 +283,16 @@ async function loadSessions() {
   const { list } = await api(`/api/sessions?${params}`);
   state.sessions = list;
   $('#sessions-tbody').innerHTML = list.map((session) => {
-    const statusClass = session.status === null ? 'status-error' : `status-${String(session.status)[0]}`;
+    const pending = session.status === null && !session.errorCode;
+    const statusClass = pending ? 'status-pending' : session.status === null ? 'status-error' : `status-${String(session.status)[0]}`;
+    const statusText = pending ? '…' : session.status ?? session.errorCode ?? 'ERR';
     const selected = session.id === state.selectedId ? 'row-selected' : '';
     return `
     <tr class="session-row ${selected}" data-session="${session.id}">
       <td>${fmtTime(session.createdAt)}</td>
       <td>${escapeHtml(session.deviceName ?? session.deviceId)}</td>
       <td><span class="method ${session.method}">${session.method}</span></td>
-      <td class="${statusClass}">${session.status ?? session.errorCode ?? 'ERR'}</td>
+      <td class="${statusClass}" title="${pending ? '请求进行中' : ''}">${statusText}</td>
       <td title="${escapeHtml(session.url)}">${session.mocked ? '<span class="badge mock">MOCK</span> ' : ''}${escapeHtml(session.url)}</td>
       <td>${session.timing.durationMs}ms</td>
       <td>${session.mocked && session.mockRuleId
@@ -421,12 +438,17 @@ function renderRelatedRules(session) {
 }
 
 function openAddMockDialog(session) {
+  const sourceHeaders = { ...(session.responseHeaders ?? {}) };
+  for (const name of ['content-encoding', 'content-length', 'transfer-encoding']) {
+    delete sourceHeaders[name];
+  }
+  if (!Object.keys(sourceHeaders).length) sourceHeaders['content-type'] = 'application/json';
   $('#dlg-name').value = `Mock · ${session.method} ${session.path}`;
   $('#dlg-scope').value = 'device';
   $('#dlg-method').value = session.method;
   $('#dlg-url').value = session.url;
   $('#dlg-status').value = session.status ?? 200;
-  $('#dlg-headers').value = JSON.stringify(session.responseHeaders ?? { 'content-type': 'application/json' }, null, 2);
+  $('#dlg-headers').value = JSON.stringify(sourceHeaders, null, 2);
   $('#dlg-body').value = prettyJson(session.responseBody?.text ?? '') || session.responseBody?.base64 || '';
   $('#dlg-delay').value = 0;
   $('#mock-modal').classList.remove('hidden');

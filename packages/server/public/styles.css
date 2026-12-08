@@ -41,6 +41,7 @@ h3 { margin: 0 0 14px; font-size: 14px; color: #f1f5f9; }
 .method.PUT, .method.PATCH { background: #713f12; color: #fcd34d; }
 .method.DELETE { background: #7f1d1d; color: #fca5a5; }
 .status-2 { color: #4ade80; } .status-3 { color: #7dd3fc; } .status-4 { color: #fbbf24; } .status-5, .status-error { color: #f87171; }
+.status-pending { color: #94a3b8; font-weight: 700; }
 .filters { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; align-items: center; }
 .filters select, .filters input, .form input, .form select, .form textarea {
   background: #0f172a; border: 1px solid #475569; color: #e2e8f0; border-radius: 6px; padding: 7px 10px; font-size: 12px;

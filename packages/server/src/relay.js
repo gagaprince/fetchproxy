@@ -73,6 +73,13 @@ function forwardHeaders(envelopeHeaders) {
   return headers;
 }
 
+function sanitizeResponseHeaders(headers) {
+  for (const name of ['content-encoding', 'content-length', 'transfer-encoding']) {
+    delete headers[name];
+  }
+  return headers;
+}
+
 export function createRelayHandler(deps) {
   const { persistentStore, sessionStore, mockEngine, hub, config } = deps;
 
@@ -182,7 +189,9 @@ export function createRelayHandler(deps) {
       if (mockRule) {
         await new Promise((resolve) => setTimeout(resolve, mockRule.response.delayMs ?? 0));
         mockEngine.recordHit(mockRule);
-        const mockHeaders = lowerHeaderMap(mockRule.response.headers ?? { 'content-type': 'application/json' });
+        const mockHeaders = sanitizeResponseHeaders(
+          lowerHeaderMap(mockRule.response.headers ?? { 'content-type': 'application/json' }),
+        );
         reply.code(mockRule.response.status ?? 200);
         for (const [name, value] of Object.entries(mockHeaders)) reply.header(name, value);
         reply.header(HEADERS.requestId, requestId);
@@ -231,7 +240,10 @@ export function createRelayHandler(deps) {
       const responseBuffer = Buffer.from(await targetResponse.arrayBuffer());
       const responseHeaders = {};
       targetResponse.headers.forEach((value, name) => {
-        if (!isHopByHop(name)) responseHeaders[name] = value;
+        if (isHopByHop(name)) return;
+        // undici fetch already decompressed the body; forwarding this header breaks browser decoding
+        if (name === 'content-encoding') return;
+        responseHeaders[name] = value;
       });
       const responseBody = buildStoredBody(responseBuffer, responseHeaders['content-type'] ?? '', maxBodySize);
 

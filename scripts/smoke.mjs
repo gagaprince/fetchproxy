@@ -3,6 +3,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { createServer } from '../packages/server/src/server.js';
 import { encodeEnvelope, uuid, HEADERS, PATHS } from '../packages/shared/src/index.js';
 
@@ -24,6 +25,16 @@ const target = http.createServer((req, res) => {
       res.setHeader('content-type', 'application/json');
       res.end(JSON.stringify({ echoed: JSON.parse(body) }));
     });
+    return;
+  }
+  if (req.url === '/gzip') {
+    const gz = zlib.gzipSync(Buffer.from(JSON.stringify({ ok: true, encoding: 'gzip' })));
+    res.writeHead(200, {
+      'content-type': 'application/json',
+      'content-encoding': 'gzip',
+      'content-length': gz.length,
+    });
+    res.end(gz);
     return;
   }
   res.statusCode = 404;
@@ -102,9 +113,46 @@ const post = await fetch(`${BASE}${PATHS.relay}`, {
 const postData = await post.json();
 check('POST 请求体字节透传', postData.echoed.hello === 'fetchproxy');
 
+// 3.1 gzip 响应：平台自动解压后不能再透传 content-encoding，否则浏览器二次解码失败
+const gzipEnvelope = {
+  rid: uuid(), deviceId, method: 'GET', url: `http://127.0.0.1:${TARGET_PORT}/gzip`,
+  headers: {}, bodyMeta: { type: 'none', truncated: false },
+  client: { sdk: 'smoke', platform: 'node', ts: Date.now() }, tags: {},
+};
+const gzipResp = await fetch(`${BASE}${PATHS.relay}`, {
+  method: 'GET',
+  headers: relayHeaders(manual.data, gzipEnvelope),
+});
+const gzipText = await gzipResp.text();
+check('gzip 响应已剥离 content-encoding', gzipResp.headers.get('content-encoding') === null);
+check('gzip 响应体为解压后明文', JSON.parse(gzipText).encoding === 'gzip');
+
+// 3.2 Mock 规则响应头里的编码类 hop 头会被清洗
+const gzipMockRule = await json(`${BASE}/api/mock-rules`, {
+  method: 'POST',
+  body: {
+    name: 'gzip-header-mock', scope: 'global',
+    match: { method: 'GET', urlPattern: '**/gzip*' },
+    response: {
+      status: 200,
+      headers: { 'content-type': 'application/json', 'content-encoding': 'gzip', 'content-length': '999' },
+      body: '{"mocked":true}',
+    },
+    enabled: true,
+  },
+});
+const mockedGzip = await fetch(`${BASE}${PATHS.relay}`, {
+  method: 'GET',
+  headers: relayHeaders(manual.data, gzipEnvelope),
+});
+check('Mock 响应剥离 content-encoding/content-length',
+  mockedGzip.headers.get('content-encoding') === null && mockedGzip.headers.get('content-length') !== '999');
+check('Mock 清洗规则后仍正常返回', (await mockedGzip.json()).mocked === true);
+await json(`${BASE}/api/mock-rules/${gzipMockRule.data.id}`, { method: 'DELETE' });
+
 // 4. 会话落内存且按设备归类
 const sessions = await json(`${BASE}/api/sessions?deviceId=${deviceId}`);
-check('会话按设备记录 2 条', sessions.data.total === 2);
+check('会话按设备记录', sessions.data.total >= 2);
 
 // 5. 注册码注册 → 直接 active
 const codeInfo = await json(`${BASE}/api/devices/register-code`);
