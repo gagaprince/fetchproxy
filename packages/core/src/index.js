@@ -5,10 +5,10 @@ import {
   encodeEnvelope,
   globMatch,
   detectBodyType,
-} from '@fetchproxy/shared';
+} from '@fetch-tools/fetchproxy-shared';
 
-export const IDENTITY_KEY = 'fetchproxy:identity';
-export const CLIENT_KEY = 'fetchproxy:clientId';
+export const IDENTITY_KEY = 'fetch-tools:identity';
+export const CLIENT_KEY = 'fetch-tools:clientId';
 
 export function pickHeader(headers, name) {
   if (!headers) return undefined;

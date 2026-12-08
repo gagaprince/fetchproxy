@@ -10,7 +10,7 @@ import { encodeEnvelope, uuid, HEADERS, PATHS } from '../packages/shared/src/ind
 const PORT = 8321;
 const TARGET_PORT = 9191;
 const BASE = `http://127.0.0.1:${PORT}`;
-const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fetchproxy-smoke-'));
+const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fetch-tools-smoke-'));
 
 const target = http.createServer((req, res) => {
   if (req.url === '/api/local') {
@@ -112,10 +112,10 @@ const envelope2 = {
 const post = await fetch(`${BASE}${PATHS.relay}`, {
   method: 'POST',
   headers: { ...relayHeaders(manual.data, envelope2), 'content-type': 'application/json' },
-  body: JSON.stringify({ hello: 'fetchproxy' }),
+  body: JSON.stringify({ hello: 'fetch-tools' }),
 });
 const postData = await post.json();
-check('POST 请求体字节透传', postData.echoed.hello === 'fetchproxy');
+check('POST 请求体字节透传', postData.echoed.hello === 'fetch-tools');
 
 // 3.1 gzip 响应：平台自动解压后不能再透传 content-encoding，否则浏览器二次解码失败
 const gzipEnvelope = {
@@ -170,7 +170,7 @@ check('带注册码注册直接 active', qr.data.status === 'active');
 // 5.1 History 路由回退：前端路径刷新返回 index.html，未知 API 仍为 JSON 404
 const spa = await fetch(`${BASE}/sessions`);
 const spaText = await spa.text();
-check('前端路由回退返回看板 HTML', spa.status === 200 && spaText.includes('FetchProxy'));
+check('前端路由回退返回看板 HTML', spa.status === 200 && spaText.includes('FetchTools'));
 const api404 = await fetch(`${BASE}/api/nonexistent`);
 const api404Body = await api404.json();
 check('未知 API 路径仍是 JSON 404', api404.status === 404 && api404Body.error.code === 'NOT_FOUND');

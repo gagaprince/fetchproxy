@@ -1,5 +1,5 @@
 {
-  "name": "@fetchproxy/sdk-weapp",
+  "name": "@fetch-tools/fetchproxy-sdk-weapp",
   "version": "0.1.0",
   "type": "module",
   "main": "./src/index.js",
@@ -7,7 +7,7 @@
     ".": "./src/index.js"
   },
   "dependencies": {
-    "@fetchproxy/core": "0.1.0",
-    "@fetchproxy/shared": "0.1.0"
+    "@fetch-tools/fetchproxy-core": "0.1.0",
+    "@fetch-tools/fetchproxy-shared": "0.1.0"
   }
 }

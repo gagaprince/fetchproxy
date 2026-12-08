@@ -1,4 +1,4 @@
-# 06 · 使用文档（FetchProxy 操作手册）
+# 06 · 使用文档（FetchTools 操作手册）
 
 > 面向实际使用方（前端 / 客户端开发、测试）的操作手册，只讲怎么装、怎么启动、怎么接入、怎么用。架构与协议设计请看 `01` ~ `05` 号文档。
 >
@@ -19,7 +19,7 @@
 ### 2.1 源码方式（当前仓库）
 
 ```bash
-cd fetchproxy
+cd fetch-tools   # 即仓库根目录，按你本地克隆的目录名为准
 npm install        # 首次运行需要；如遇全局 npm 缓存权限问题，加 --cache ./.npm-cache
 npm start -- --port 8200
 ```
@@ -27,11 +27,11 @@ npm start -- --port 8200
 启动成功后终端会打印：
 
 ```
-FetchProxy 抓包平台已启动（仅限开发 / 测试环境使用）
+FetchTools 抓包平台已启动（仅限开发 / 测试环境使用）
   本机看板:  http://localhost:8200
   局域网:    http://192.168.1.23:8200
   监听:      0.0.0.0:8200
-  数据目录:  /.../fetchproxy/.fetchproxy
+  数据目录:  /.../fetch-tools/.fetch-tools
 ```
 
 - 本机打开 `http://localhost:8200` 进入看板；
@@ -45,12 +45,12 @@ FetchProxy 抓包平台已启动（仅限开发 / 测试环境使用）
 | `--port` | `8200` | 监听端口 |
 | `--host` | `0.0.0.0` | 监听地址，只想本机访问可设 `127.0.0.1` |
 | `--config` | 无 | 配置文件路径（见 2.3） |
-| `--data-dir` | `./.fetchproxy` | 持久化数据目录（设备、注册码、Mock 规则） |
+| `--data-dir` | `./.fetch-tools` | 持久化数据目录（设备、注册码、Mock 规则） |
 
 示例：
 
 ```bash
-npm start -- --port 9000 --host 0.0.0.0 --data-dir ./.fetchproxy
+npm start -- --port 9000 --host 0.0.0.0 --data-dir ./.fetch-tools
 ```
 
 ### 2.3 配置文件（可选）
@@ -58,11 +58,11 @@ npm start -- --port 9000 --host 0.0.0.0 --data-dir ./.fetchproxy
 通过 `--config` 指定，支持 `.js` / `.json`：
 
 ```js
-// fetchproxy.config.js
+// fetch-tools.config.js
 export default {
   port: 8200,
   host: '0.0.0.0',
-  dataDir: '.fetchproxy',
+  dataDir: '.fetch-tools',
   session: { maxSessions: 5000, maxBodySize: 1048576 },
   registration: { manualRegister: true }, // false = 只允许扫码/注册码入网
   defaults: {
@@ -79,7 +79,7 @@ export default {
 ```
 
 ```bash
-npm start -- --config ./fetchproxy.config.js
+npm start -- --config ./fetch-tools.config.js
 ```
 
 > 配置文件就是一个普通 ESM 模块，直接 `export default` 配置对象即可；`.json` 文件直接写同结构对象。
@@ -88,7 +88,7 @@ npm start -- --config ./fetchproxy.config.js
 
 | 数据 | 存储位置 | 重启后 |
 | --- | --- | --- |
-| 设备、注册码、Mock 规则 | `.fetchproxy/` 下 SQLite（装不上原生模块时自动降级 JSON 文件） | 保留 |
+| 设备、注册码、Mock 规则 | `.fetch-tools/` 下 SQLite（装不上原生模块时自动降级 JSON 文件） | 保留 |
 | 抓包会话 | 内存环形缓冲（默认最多 5000 条） | 清空 |
 
 ### 2.5 用内置示例快速验证（可选）
@@ -142,13 +142,13 @@ npm run dev --workspace=web-demo
 
 | 包 | 适用场景 | 被替换的 API |
 | --- | --- | --- |
-| `@fetchproxy/core` | 统一拦截层（一般不直接使用） | 注册、心跳、信封编解码、转发、兜底、规则匹配 |
-| `@fetchproxy/sdk-web` | 浏览器 Web | `window.fetch`、`XMLHttpRequest` |
-| `@fetchproxy/plugin-vite` | Vite 工程自动注入 sdk-web | 构建期虚拟入口 |
-| `@fetchproxy/plugin-webpack` | Webpack 5 工程自动注入 sdk-web | 构建期虚拟入口 |
-| `@fetchproxy/sdk-weapp` | 微信小程序 | `wx.request` |
-| `@fetchproxy/sdk-uniapp` | UniApp（H5 / 各家小程序 / App） | `uni.request` |
-| `@fetchproxy/sdk-taro` | Taro（H5 / 各家小程序 / RN） | `Taro.request` |
+| `@fetch-tools/fetchproxy-core` | 统一拦截层（一般不直接使用） | 注册、心跳、信封编解码、转发、兜底、规则匹配 |
+| `@fetch-tools/fetchproxy-sdk-web` | 浏览器 Web | `window.fetch`、`XMLHttpRequest` |
+| `@fetch-tools/fetchproxy-plugin-vite` | Vite 工程自动注入 sdk-web | 构建期虚拟入口 |
+| `@fetch-tools/fetchproxy-plugin-webpack` | Webpack 5 工程自动注入 sdk-web | 构建期虚拟入口 |
+| `@fetch-tools/fetchproxy-sdk-weapp` | 微信小程序 | `wx.request` |
+| `@fetch-tools/fetchproxy-sdk-uniapp` | UniApp（H5 / 各家小程序 / App） | `uni.request` |
+| `@fetch-tools/fetchproxy-sdk-taro` | Taro（H5 / 各家小程序 / RN） | `Taro.request` |
 
 统一行为：平台不可达、设备待审批 / 被禁用时自动回退到原始请求，开发不被阻塞；身份持久化在各端本地存储（浏览器 localStorage / 小程序 Storage），刷新或重启不丢失。
 
@@ -157,18 +157,18 @@ npm run dev --workspace=web-demo
 ### 4.1 Web · Vite 插件（推荐，零手工配置）
 
 ```bash
-npm i -D @fetchproxy/plugin-vite
+npm i -D @fetch-tools/fetchproxy-plugin-vite
 ```
 
 `vite.config.js`：
 
 ```js
 import { defineConfig } from 'vite';
-import { fetchProxy } from '@fetchproxy/plugin-vite';
+import { fetchTools } from '@fetch-tools/fetchproxy-plugin-vite';
 
 export default defineConfig({
   plugins: [
-    fetchProxy({
+    fetchTools({
       platform: 'http://192.168.1.23:8200',   // 平台地址
       app: { name: 'my-h5', platform: 'web', version: '1.0.0' },
       // registerCode: 'rc_xxxx',             // 填入后注册即 active，不填则手动注册待审批
@@ -185,18 +185,18 @@ export default defineConfig({
 ### 4.2 Web · Webpack 插件（webpack 5）
 
 ```bash
-npm i -D @fetchproxy/plugin-webpack
+npm i -D @fetch-tools/fetchproxy-plugin-webpack
 ```
 
 CJS 配置（`webpack.config.js`）：
 
 ```js
-const { FetchProxyWebpackPlugin } = require('@fetchproxy/plugin-webpack');
+const { FetchToolsWebpackPlugin } = require('@fetch-tools/fetchproxy-plugin-webpack');
 
 module.exports = {
   mode: 'development',
   plugins: [
-    new FetchProxyWebpackPlugin({
+    new FetchToolsWebpackPlugin({
       platform: 'http://192.168.1.23:8200',
       app: { name: 'my-web', platform: 'web' },
       // registerCode: 'rc_xxxx',
@@ -206,7 +206,7 @@ module.exports = {
 };
 ```
 
-ESM 配置（`webpack.config.mjs`）写法相同：`import FetchProxyWebpackPlugin from '@fetchproxy/plugin-webpack'`。
+ESM 配置（`webpack.config.mjs`）写法相同：`import FetchToolsWebpackPlugin from '@fetch-tools/fetchproxy-plugin-webpack'`。
 
 - 插件仅在 `mode !== 'production'` 时注入，生产构建零残留；
 - 不需要手工改业务入口，插件通过独立虚拟入口自动初始化 sdk-web。
@@ -214,13 +214,13 @@ ESM 配置（`webpack.config.mjs`）写法相同：`import FetchProxyWebpackPlug
 ### 4.3 Web · 裸 SDK（任意工程 / 非 Vite / 非 Webpack）
 
 ```bash
-npm i @fetchproxy/sdk-web
+npm i @fetch-tools/fetchproxy-sdk-web
 ```
 
 ```js
-import { createFetchProxy } from '@fetchproxy/sdk-web';
+import { createFetchTools } from '@fetch-tools/fetchproxy-sdk-web';
 
-const fp = createFetchProxy({
+const fp = createFetchTools({
   platform: 'http://192.168.1.23:8200',
   app: { name: 'my-h5', platform: 'web' },
   include: ['**/api/**'],
@@ -232,13 +232,13 @@ fp.install();
 ### 4.4 微信小程序 SDK
 
 ```bash
-npm i @fetchproxy/sdk-weapp
+npm i @fetch-tools/fetchproxy-sdk-weapp
 ```
 
 在小程序入口 `app.js` 尽早初始化（必须早于业务的 `wx.request` 调用）：
 
 ```js
-import { createWeappProxy } from '@fetchproxy/sdk-weapp';
+import { createWeappProxy } from '@fetch-tools/fetchproxy-sdk-weapp';
 
 const fp = createWeappProxy({
   platform: 'http://192.168.1.23:8200',   // 电脑局域网 IP，不能用 localhost
@@ -266,13 +266,13 @@ App({
 ### 4.5 UniApp SDK
 
 ```bash
-npm i @fetchproxy/sdk-uniapp
+npm i @fetch-tools/fetchproxy-sdk-uniapp
 ```
 
 在 `main.js` 入口初始化，H5、微信小程序等各家小程序、App 端统一 hook `uni.request`：
 
 ```js
-import { createUniappProxy } from '@fetchproxy/sdk-uniapp';
+import { createUniappProxy } from '@fetch-tools/fetchproxy-sdk-uniapp';
 
 const fp = createUniappProxy({
   platform: 'http://192.168.1.23:8200',
@@ -288,13 +288,13 @@ fp.install();
 ### 4.6 Taro SDK
 
 ```bash
-npm i @fetchproxy/sdk-taro
+npm i @fetch-tools/fetchproxy-sdk-taro
 ```
 
 在 Taro 应用入口（`app.ts` / `app.jsx`）初始化，hook Promise 风格的 `Taro.request`，同时兼容 `success/fail/complete` 回调写法：
 
 ```js
-import { createTaroProxy } from '@fetchproxy/sdk-taro';
+import { createTaroProxy } from '@fetch-tools/fetchproxy-sdk-taro';
 
 const fp = createTaroProxy({
   platform: 'http://192.168.1.23:8200',
@@ -414,24 +414,26 @@ fp.onStateChange((state) => {});   // 订阅状态变化（可用来做自定义
 
 ## 7. CLI 参考
 
+npm 发版后全局安装 `npm i -g @fetch-tools/fetchproxy-server` 即可获得 `fetch-tools` 命令；仓库源码内用下方等价 node 命令。
+
 ```bash
 # 启动服务
-fetchproxy start [--port 8200] [--host 0.0.0.0] [--config ./fetchproxy.config.js] [--data-dir ./.fetchproxy]
+fetch-tools start [--port 8200] [--host 0.0.0.0] [--config ./fetch-tools.config.js] [--data-dir ./.fetch-tools]
 
 # 设备运维
-fetchproxy device list [--status pending|active|disabled]
-fetchproxy device approve <deviceId>
-fetchproxy device disable <deviceId>
-fetchproxy device remove  <deviceId>
+fetch-tools device list [--status pending|active|disabled]
+fetch-tools device approve <deviceId>
+fetch-tools device disable <deviceId>
+fetch-tools device remove  <deviceId>
 
 # 查看当前注册码
-fetchproxy qrcode
+fetch-tools qrcode
 
 # 版本
-fetchproxy --version
+fetch-tools --version
 ```
 
-仓库源码内等价命令：`node packages/server/bin/fetchproxy.js <上述参数>`。
+仓库源码内等价命令：`node packages/server/bin/fetch-tools.js <上述参数>`。
 
 ## 8. 故障排查
 

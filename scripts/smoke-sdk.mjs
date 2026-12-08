@@ -6,12 +6,12 @@ import path from 'node:path';
 import { createServer } from '../packages/server/src/server.js';
 import { createProxyEngine, IDENTITY_KEY, pickHeader, appendQuery } from '../packages/core/src/index.js';
 import { base64UrlEncode, base64UrlDecode, encodeEnvelope } from '../packages/shared/src/index.js';
-import FetchProxyWebpackPlugin from '../packages/plugin-webpack/src/index.cjs';
+import FetchToolsWebpackPlugin from '../packages/plugin-webpack/src/index.cjs';
 
 const PORT = 8322;
 const TARGET_PORT = 9192;
 const BASE = `http://127.0.0.1:${PORT}`;
-const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fetchproxy-sdk-smoke-'));
+const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fetch-tools-sdk-smoke-'));
 const results = [];
 const check = (name, condition) => {
   assert.ok(condition, name);
@@ -71,7 +71,7 @@ function createEngine(storage, config = {}) {
 }
 
 // 1. 纯 base64 实现支持中文 / emoji 往返，不依赖 btoa / TextEncoder
-const unicode = '抓包平台-FetchProxy-😀-émoji';
+const unicode = '抓包平台-FetchTools-😀-émoji';
 check('base64url 中文与 emoji 往返一致', base64UrlDecode(base64UrlEncode(unicode)) === unicode);
 const envelopeRoundtrip = JSON.parse(Buffer.from(encodeEnvelope({ rid: 'r1', method: 'GET', url: 'http://x/抓包' }).replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8'));
 check('信封编码可被标准 base64 解码', envelopeRoundtrip.url === 'http://x/抓包' && envelopeRoundtrip.v === 1);
@@ -267,7 +267,7 @@ const compiler = {
     },
   },
 };
-const plugin = new FetchProxyWebpackPlugin({ platform: BASE, app: { name: 'wp', platform: 'web' } });
+const plugin = new FetchToolsWebpackPlugin({ platform: BASE, app: { name: 'wp', platform: 'web' } });
 plugin.apply(compiler);
 const factory = {
   hooks: {
@@ -276,14 +276,14 @@ const factory = {
   },
 };
 factoryTaps.nmf(factory);
-const resolveData = { request: '@fetchproxy/virtual-entry' };
+const resolveData = { request: '@fetch-tools/fetchproxy-virtual-entry' };
 factoryTaps.beforeResolve(resolveData);
 check('webpack 虚拟请求重写到占位文件', resolveData.request.endsWith('virtual-entry.js'));
 const afterData = { createData: { resource: resolveData.request, loaders: [] } };
 factoryTaps.afterResolve(afterData);
 check('webpack 虚拟入口挂载注入 loader', afterData.createData.loaders[0].loader.endsWith('loader.cjs')
   && afterData.createData.loaders[0].options.config.platform === BASE);
-check('webpack 插件注册了独立入口', entryCalls[0].request === '@fetchproxy/virtual-entry' && entryCalls[0].options.name === 'fetchproxy-init');
+check('webpack 插件注册了独立入口', entryCalls[0].request === '@fetch-tools/fetchproxy-virtual-entry' && entryCalls[0].options.name === 'fetch-tools-init');
 
 const prodTaps = {};
 const prodCompiler = {
@@ -291,14 +291,14 @@ const prodCompiler = {
   webpack: fakeWebpack,
   hooks: { normalModuleFactory: { tap: (_name, fn) => { prodTaps.fn = fn; } } },
 };
-new FetchProxyWebpackPlugin({ platform: BASE }).apply(prodCompiler);
+new FetchToolsWebpackPlugin({ platform: BASE }).apply(prodCompiler);
 check('生产模式 webpack 插件零注入', prodTaps.fn === undefined && entryCalls.length === 1);
 
 // 8.1 loader 产出的源码包含 SDK 初始化
 const loaderPath = '../packages/plugin-webpack/src/loader.cjs';
 const loader = (await import(`${loaderPath}?t=${Date.now()}`)).default;
 const source = loader.call({ getOptions: () => ({ config: { platform: BASE } }) });
-check('loader 生成 SDK 初始化代码', source.includes('createFetchProxy') && source.includes('fp.install()') && source.includes(BASE));
+check('loader 生成 SDK 初始化代码', source.includes('createFetchTools') && source.includes('fp.install()') && source.includes(BASE));
 
 await server.close();
 target.close();

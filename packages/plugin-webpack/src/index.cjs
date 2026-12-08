@@ -2,14 +2,14 @@
 
 const path = require('node:path');
 
-const PLUGIN_NAME = 'FetchProxyWebpackPlugin';
-const VIRTUAL_REQUEST = '@fetchproxy/virtual-entry';
+const PLUGIN_NAME = 'FetchToolsWebpackPlugin';
+const VIRTUAL_REQUEST = '@fetch-tools/fetchproxy-virtual-entry';
 
 const here = __dirname;
 const ENTRY_RESOURCE = path.join(here, 'virtual-entry.js');
 const LOADER_PATH = path.join(here, 'loader.cjs');
 
-class FetchProxyWebpackPlugin {
+class FetchToolsWebpackPlugin {
   constructor(options = {}) {
     this.options = { floatingBall: true, ...options };
   }
@@ -22,7 +22,7 @@ class FetchProxyWebpackPlugin {
     new webpack.EntryPlugin(
       compiler.options.context,
       VIRTUAL_REQUEST,
-      { name: 'fetchproxy-init' },
+      { name: 'fetch-tools-init' },
     ).apply(compiler);
 
     compiler.hooks.normalModuleFactory.tap(PLUGIN_NAME, (factory) => {
@@ -44,6 +44,6 @@ class FetchProxyWebpackPlugin {
   }
 }
 
-module.exports = FetchProxyWebpackPlugin;
-module.exports.FetchProxyWebpackPlugin = FetchProxyWebpackPlugin;
-module.exports.default = FetchProxyWebpackPlugin;
+module.exports = FetchToolsWebpackPlugin;
+module.exports.FetchToolsWebpackPlugin = FetchToolsWebpackPlugin;
+module.exports.default = FetchToolsWebpackPlugin;

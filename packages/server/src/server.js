@@ -12,7 +12,7 @@ import {
   ERROR_CODES,
   ERROR_HTTP_STATUS,
   randomId,
-} from '@fetchproxy/shared';
+} from '@fetch-tools/fetchproxy-shared';
 import { createPersistentStore } from './persistent-store.js';
 import { MemorySessionStore } from './session-store.js';
 import { MockEngine } from './mock-engine.js';

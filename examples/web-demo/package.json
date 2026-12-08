@@ -7,8 +7,8 @@
     "dev": "vite --port 5280 --strictPort --host"
   },
   "dependencies": {
-    "@fetchproxy/plugin-vite": "*",
-    "@fetchproxy/sdk-web": "*"
+    "@fetch-tools/fetchproxy-plugin-vite": "*",
+    "@fetch-tools/fetchproxy-sdk-web": "*"
   },
   "devDependencies": {
     "vite": "^6.0.7"

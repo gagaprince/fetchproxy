@@ -1,8 +1,8 @@
-# 03 · 平台服务端设计（Node.js · npm 包 fetchproxy）
+# 03 · 平台服务端设计（Node.js · npm 包 @fetch-tools/fetchproxy-server（CLI 命令 fetch-tools））
 
 ## 1. 定位与交付物
 
-npm 包 `fetchproxy`，CLI 一条命令启动，提供：
+npm 包 `@fetch-tools/fetchproxy-server`（安装后提供 `fetch-tools` CLI），一条命令启动，提供：
 
 1. 设备注册、审批、心跳与设备管理（长期注册码 / 二维码 / 批量删除 / 一键清空）；
 2. Mock 规则的平台侧编辑、启停与命中引擎；
@@ -18,14 +18,14 @@ npm 包 `fetchproxy`，CLI 一条命令启动，提供：
 | 数据 | 存储 | 重启行为 |
 | --- | --- | --- |
 | 设备档案、设备令牌、注册码、Mock 规则、平台配置 | **SQLite**（`better-sqlite3`，optionalDependencies 动态加载） | 持久保留 |
-| SQLite 不可用（原生模块安装失败） | 降级 **JSON 文件**（`.fetchproxy/state.json`） | 持久保留 |
+| SQLite 不可用（原生模块安装失败） | 降级 **JSON 文件**（`.fetch-tools/state.json`） | 持久保留 |
 | Session 抓包会话 | **内存环形缓冲**（唯一方案，默认上限 5000 条） | 重启清空 |
 
 ```mermaid
 flowchart TB
   subgraph Persistent[持久层 重启保留]
     DB[(SQLite\nbetter-sqlite3)]
-    JSON[JSON 文件兜底\n.fetchproxy/state.json]
+    JSON[JSON 文件兜底\n.fetch-tools/state.json]
   end
   subgraph Volatile[内存层 重启清空]
     MEM[SessionRingBuffer\n默认 5000 条]
@@ -253,29 +253,27 @@ interface Session {
 
 ## 9. 配置与 CLI
 
-`fetchproxy.config.js`（可选）：
+`fetch-tools.config.js`（可选）：
 
 ```js
-import { defineConfig } from 'fetchproxy';
-
-export default defineConfig({
+export default {
   port: 8200,
   host: '0.0.0.0',
-  dataDir: '.fetchproxy',                 // SQLite/JSON 与持久数据目录
+  dataDir: '.fetch-tools',                 // SQLite/JSON 与持久数据目录
   session: { maxSessions: 5000, maxBodySize: 1048576 },
   registration: { manualRegister: true }, // 关闭后只允许注册码入网
   defaults: { targetAllowlist: [], targetBlocklist: [], rateLimitPerMinute: 600, timeoutMs: 30000 },
   maskRules: { fields: ['password', 'token', 'authorization', 'secret', 'idCard', 'bankCard'], regexes: [] },
-});
+};
 ```
 
 ```bash
-fetchproxy start [--port 8200] [--host 0.0.0.0] [--config ./fetchproxy.config.js]
-fetchproxy device list [--status pending|active|disabled]
-fetchproxy device approve <deviceId>
-fetchproxy device disable <deviceId>
-fetchproxy device remove <deviceId>
-fetchproxy qrcode
+fetch-tools start [--port 8200] [--host 0.0.0.0] [--config ./fetch-tools.config.js]
+fetch-tools device list [--status pending|active|disabled]
+fetch-tools device approve <deviceId>
+fetch-tools device disable <deviceId>
+fetch-tools device remove <deviceId>
+fetch-tools qrcode
 ```
 
 启动输出：监听地址、全部局域网 IP、看板地址、注册页 URL 与当前注册码、Node 版本与端口自检。
@@ -283,11 +281,11 @@ fetchproxy qrcode
 ## 10. npm 包结构
 
 ```
-fetchproxy/
-├── bin/fetchproxy.js
+fetch-tools/
+├── bin/fetch-tools.js
 ├── dist/（或直接发布 ESM src）
 ├── public/          # 看板与注册页
-└── package.json     # bin: fetchproxy；engines node>=20；better-sqlite3 在 optionalDependencies
+└── package.json     # bin: fetch-tools；engines node>=20；better-sqlite3 在 optionalDependencies
 ```
 
 发版走 Changesets；`shared` 协议包版本与 Proto 版本对应。

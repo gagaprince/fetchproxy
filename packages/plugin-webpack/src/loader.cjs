@@ -1,13 +1,13 @@
 'use strict';
 
-const sdkEntry = require.resolve('@fetchproxy/sdk-web');
+const sdkEntry = require.resolve('@fetch-tools/fetchproxy-sdk-web');
 
-module.exports = function fetchProxyVirtualLoader() {
+module.exports = function fetchToolsVirtualLoader() {
   const options = this.getOptions();
   const config = options.config || {};
   return [
-    `import { createFetchProxy } from ${JSON.stringify(sdkEntry)};`,
-    `const fp = createFetchProxy(${JSON.stringify(config)});`,
+    `import { createFetchTools } from ${JSON.stringify(sdkEntry)};`,
+    `const fp = createFetchTools(${JSON.stringify(config)});`,
     'fp.install();',
     'export default fp;',
     '',

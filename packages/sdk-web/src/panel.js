@@ -1,6 +1,6 @@
 export function mountPanel(controller) {
   const host = document.createElement('div');
-  host.id = 'fetchproxy-host';
+  host.id = 'fetch-tools-host';
   host.style.all = 'initial';
   const shadow = host.attachShadow({ mode: 'open' });
   shadow.innerHTML = `
@@ -28,7 +28,7 @@ export function mountPanel(controller) {
     </style>
     <div class="ball" id="fp-ball">⚡</div>
     <div class="panel" id="fp-panel">
-      <h4>FetchProxy 抓包配置</h4>
+      <h4>FetchTools 抓包配置</h4>
       <div class="status s-idle" id="fp-status">未配置</div>
       <label>平台地址<input id="fp-platform" placeholder="192.168.1.20:8200" /></label>
       <label>注册码（可选，扫码获得）<input id="fp-code" placeholder="rc_xxx，留空则手动注册待审批" /></label>

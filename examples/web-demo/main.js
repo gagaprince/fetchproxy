@@ -12,7 +12,7 @@ document.getElementById('btn-fetch-post').onclick = async () => {
   const response = await fetch('https://jsonplaceholder.typicode.com/posts', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ title: 'fetchproxy', score: 100 }),
+    body: JSON.stringify({ title: 'fetch-tools', score: 100 }),
   });
   show('fetch POST', await response.json());
 };

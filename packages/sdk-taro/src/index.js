@@ -1,4 +1,4 @@
-import { createProxyEngine, pickHeader } from '@fetchproxy/core';
+import { createProxyEngine, pickHeader } from '@fetch-tools/fetchproxy-core';
 
 export function createTaroProxy(inputConfig = {}) {
   const taro = inputConfig.Taro ?? inputConfig.taro ?? globalThis.Taro;

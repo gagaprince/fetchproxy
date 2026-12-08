@@ -1,4 +1,4 @@
-import { createProxyEngine, pickHeader } from '@fetchproxy/core';
+import { createProxyEngine, pickHeader } from '@fetch-tools/fetchproxy-core';
 
 export function createWeappProxy(inputConfig = {}) {
   const wxApi = inputConfig.wx ?? globalThis.wx;

@@ -1,5 +1,5 @@
 {
-  "name": "fetchproxy-monorepo",
+  "name": "fetch-tools-monorepo",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -9,7 +9,7 @@
     "examples/*"
   ],
   "scripts": {
-    "start": "npm run start --workspace=fetchproxy",
+    "start": "node packages/server/bin/fetch-tools.js start",
     "smoke": "node scripts/smoke.mjs && node scripts/smoke-sdk.mjs"
   }
 }

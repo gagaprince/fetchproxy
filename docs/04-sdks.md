@@ -4,18 +4,18 @@
 
 | 端 | 包名 / 产物 | 拦截点 | 入网方式 |
 | --- | --- | --- | --- |
-| Web 核心库 | `@fetchproxy/sdk-web` | `window.fetch`、`XMLHttpRequest` | 悬浮球手动录入 / 插件预填自动注册 |
-| Vite 插件 | `@fetchproxy/plugin-vite` | 注入 SDK + devServer 代理 | 预填平台地址，首启自动注册 |
-| Webpack 插件 | `@fetchproxy/plugin-webpack` | 注入 SDK + devServer 代理 | 同上（M2） |
-| Android | `com.fetchproxy:sdk-android`（Kotlin） | OkHttp `Interceptor` | 扫码 / `fetchproxy://` Deeplink / 调试面板 |
-| iOS | `FetchProxySDK`（Swift，SPM/Pod） | `URLProtocol` | 扫码 / URL Scheme / 调试面板 |
+| Web 核心库 | `@fetch-tools/fetchproxy-sdk-web` | `window.fetch`、`XMLHttpRequest` | 悬浮球手动录入 / 插件预填自动注册 |
+| Vite 插件 | `@fetch-tools/fetchproxy-plugin-vite` | 注入 SDK + devServer 代理 | 预填平台地址，首启自动注册 |
+| Webpack 插件 | `@fetch-tools/fetchproxy-plugin-webpack` | 注入 SDK + devServer 代理 | 同上（M2） |
+| Android | `com.fetch-tools:sdk-android`（Kotlin） | OkHttp `Interceptor` | 扫码 / `fetch-tools://` Deeplink / 调试面板 |
+| iOS | `FetchToolsSDK`（Swift，SPM/Pod） | `URLProtocol` | 扫码 / URL Scheme / 调试面板 |
 
 所有端共享 [02-protocol.md](./02-protocol.md) 的 Proto v1。
 
 ### 1.1 统一配置
 
 ```ts
-interface FetchProxyConfig {
+interface FetchToolsConfig {
   platform: string;                  // 平台地址，如 http://192.168.1.20:8200
   app: { name: string; bundleId?: string; version?: string; platform: 'web' | 'android' | 'ios' | 'node' };
   registerCode?: string;             // 扫码带入，省略则手动注册 → pending
@@ -56,16 +56,16 @@ stateDiagram-v2
   Disabled --> Registering: 面板重新注册
 ```
 
-持久化：Web `localStorage['fetchproxy:identity']`；Android MMKV/SharedPreferences；iOS NSUserDefaults。沙箱隔离天然保证同机不同 App 标识不同；重装即新设备，不做合并。
+持久化：Web `localStorage['fetch-tools:identity']`；Android MMKV/SharedPreferences；iOS NSUserDefaults。沙箱隔离天然保证同机不同 App 标识不同；重装即新设备，不做合并。
 
-## 3. Web 核心 SDK（`@fetchproxy/sdk-web`）
+## 3. Web 核心 SDK（`@fetch-tools/fetchproxy-sdk-web`）
 
 ### 3.1 API 与悬浮球
 
 ```ts
-import { createFetchProxy } from '@fetchproxy/sdk-web';
+import { createFetchTools } from '@fetch-tools/fetchproxy-sdk-web';
 
-const fp = createFetchProxy({
+const fp = createFetchTools({
   platform: 'http://192.168.1.20:8200',   // 可留空，悬浮球录入
   app: { name: '商城H5', platform: 'web' },
   include: ['**/api/**'],
@@ -111,14 +111,14 @@ fp.install();
 - HttpOnly Cookie 与 forbidden 头（Host/UA/Referer）JS 不可设 → 进信封由平台重建；Cookie 鉴权场景用插件 proxy 模式；
 - 不可重读流在平台中途失败时抛与原生一致的网络错误。
 
-## 4. Vite 插件（`@fetchproxy/plugin-vite`）
+## 4. Vite 插件（`@fetch-tools/fetchproxy-plugin-vite`）
 
 ```ts
-import { fetchProxy } from '@fetchproxy/plugin-vite';
+import { fetchTools } from '@fetch-tools/fetchproxy-plugin-vite';
 
 export default {
   plugins: [
-    fetchProxy({
+    fetchTools({
       platform: 'http://192.168.1.20:8200',
       app: { name: '商城H5', platform: 'web' },
       mode: ['inject', 'proxy'],        // 默认双模式
@@ -129,7 +129,7 @@ export default {
 ```
 
 - `inject`：`transformIndexHtml` 注入带配置的 sdk-web；
-- `proxy`：配置 `server.proxy`，Node 侧补全信封头 / 设备头（含 Cookie），插件进程维护独立身份文件 `node_modules/.cache/fetchproxy/identity.json`；
+- `proxy`：配置 `server.proxy`，Node 侧补全信封头 / 设备头（含 Cookie），插件进程维护独立身份文件 `node_modules/.cache/fetch-tools/identity.json`；
 - 仅 `serve` 模式生效，生产构建零残留。
 
 ## 5. Webpack 插件（M2）
@@ -138,21 +138,21 @@ export default {
 
 ## 6. Android SDK（Kotlin）
 
-入网三路径：App 内扫码 / `fetchproxy://register?platform=...&code=...` Scheme / debug 调试面板（摇一摇）手动录入；身份落 MMKV。
+入网三路径：App 内扫码 / `fetch-tools://register?platform=...&code=...` Scheme / debug 调试面板（摇一摇）手动录入；身份落 MMKV。
 
 ```kotlin
-CaptureHub.init(this, FetchProxyConfig(
+CaptureHub.init(this, FetchToolsConfig(
   platform = "http://192.168.1.20:8200",
   app = AppMeta(name = "商城App", bundleId = "com.example.shop", version = "1.4.0"),
 ))
 
-class FetchProxyInterceptor : Interceptor {
+class FetchToolsInterceptor : Interceptor {
   override fun intercept(chain: Interceptor.Chain): Response {
     val original = chain.request()
-    val identity = FetchProxy.activeIdentityOrNull() ?: return chain.proceed(original) // 未激活不拦截
+    val identity = FetchTools.activeIdentityOrNull() ?: return chain.proceed(original) // 未激活不拦截
     val envelope = EnvelopeBuilder.from(original, identity).build()
     val relay = original.newBuilder()
-      .url(FetchProxy.config.relayUrl())
+      .url(FetchTools.config.relayUrl())
       .header("X-Fp-Version", "1")
       .header("X-Fp-Device-Id", identity.deviceId)
       .header("X-Fp-Device-Token", identity.deviceToken)
@@ -160,7 +160,7 @@ class FetchProxyInterceptor : Interceptor {
       .header("X-Fp-Envelope", envelope.toBase64Url())
       .build()
     return try { chain.proceed(relay) }
-      catch (e: IOException) { if (FetchProxy.config.failover == DIRECT) chain.proceed(original) else throw e }
+      catch (e: IOException) { if (FetchTools.config.failover == DIRECT) chain.proceed(original) else throw e }
   }
 }
 ```
@@ -169,7 +169,7 @@ class FetchProxyInterceptor : Interceptor {
 
 ## 7. iOS SDK（Swift）
 
-入网：`fetchproxy://` Scheme / Universal Link、调试悬浮窗手动录入、初始化预填；身份落 NSUserDefaults。
+入网：`fetch-tools://` Scheme / Universal Link、调试悬浮窗手动录入、初始化预填；身份落 NSUserDefaults。
 
 - `URLProtocol` 子类 + property 打标防环路；独立 `URLSession`（不注册本 Protocol）发 relay 请求；回调原样桥接 `URLProtocolClient`；
 - 优先注入 `URLSessionConfiguration.protocolClasses`，共享单例场景的 swizzle 显式标注风险；

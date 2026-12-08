@@ -1,8 +1,8 @@
-# FetchProxy 抓包平台 — 技术设计文档
+# FetchTools 抓包平台 — 技术设计文档
 
 > 状态：M1 已实现并持续迭代（设计文档 01 ~ 05，使用文档 06）
 > 版本：v0.1（协议版本 Proto v1）
-> 产品名 / npm 包名：FetchProxy（协议 Proto v1）
+> 产品名 / npm 包名：FetchTools（协议 Proto v1）
 
 ## 1. 这是什么
 

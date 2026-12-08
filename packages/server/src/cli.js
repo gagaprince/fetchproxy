@@ -38,12 +38,12 @@ export async function runCli(argv = process.argv.slice(2)) {
       ...fileConfig,
       ...(flags.port ? { port: Number(flags.port) } : {}),
       ...(flags.host ? { host: flags.host } : {}),
-      dataDir: path.resolve(flags['data-dir'] ?? fileConfig.dataDir ?? '.fetchproxy'),
+      dataDir: path.resolve(flags['data-dir'] ?? fileConfig.dataDir ?? '.fetch-tools'),
     });
     const { port, host } = server.config;
     const addresses = localIpAddresses();
     console.log('');
-    console.log('  FetchProxy 抓包平台已启动（仅限开发 / 测试环境使用）');
+    console.log('  FetchTools 抓包平台已启动（仅限开发 / 测试环境使用）');
     console.log(`  本机看板:  http://localhost:${port}`);
     for (const ip of addresses) console.log(`  局域网:    http://${ip}:${port}`);
     console.log(`  监听:      ${host}:${port}`);
@@ -64,7 +64,7 @@ export async function runCli(argv = process.argv.slice(2)) {
     return;
   }
 
-  const dataDir = path.resolve(flags['data-dir'] ?? '.fetchproxy');
+  const dataDir = path.resolve(flags['data-dir'] ?? '.fetch-tools');
   const store = await createPersistentStore(dataDir);
 
   if (command === 'device') {
@@ -81,14 +81,14 @@ export async function runCli(argv = process.argv.slice(2)) {
       }
       console.log('done');
     } else {
-      console.log('usage: fetchproxy device list|approve|disable|remove [deviceId]');
+      console.log('usage: fetch-tools device list|approve|disable|remove [deviceId]');
     }
   } else if (command === 'qrcode') {
     const record = store.getRegisterCode();
     console.log(`register code: ${record.code}`);
     console.log(`register url:  /register?code=${record.code}（在看板「注册中心」查看二维码）`);
   } else {
-    console.log('usage: fetchproxy start [--port 8200] [--host 0.0.0.0] [--config file]');
+    console.log('usage: fetch-tools start [--port 8200] [--host 0.0.0.0] [--config file]');
   }
   store.close();
 }

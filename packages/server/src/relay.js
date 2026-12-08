@@ -8,7 +8,7 @@ import {
   isHopByHop,
   detectBodyType,
   randomId,
-} from '@fetchproxy/shared';
+} from '@fetch-tools/fetchproxy-shared';
 import { maskStoredBody } from './mask.js';
 
 function platformError(code, message, requestId, deviceId) {

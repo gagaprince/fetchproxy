@@ -1,5 +1,5 @@
 {
-  "name": "@fetchproxy/plugin-vite",
+  "name": "@fetch-tools/fetchproxy-plugin-vite",
   "version": "0.1.0",
   "type": "module",
   "main": "./src/index.js",

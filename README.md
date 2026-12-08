@@ -1,4 +1,4 @@
-# FetchProxy · 应用层抓包调试平台
+# FetchTools · 应用层抓包调试平台
 
 面向开发 / 测试环境的抓包效率工具。SDK 在**应用层**拦截业务请求并转发到平台，由平台代为请求真实服务、完整记录请求与响应，天然不需要在手机上安装或信任任何证书，换设备零初始化。
 
@@ -6,7 +6,7 @@
 
 ## 为什么不是 Charles
 
-| 痛点（Charles 类代理） | FetchProxy 的做法 |
+| 痛点（Charles 类代理） | FetchTools 的做法 |
 | --- | --- |
 | 手机必须安装并信任 CA 证书 | 应用层拦截改写目标地址，无 TLS 中间人，零证书 |
 | Android 7+ 默认不信任用户证书 | 不依赖系统证书体系 |
@@ -18,7 +18,7 @@
 ```
 业务代码 → SDK 拦截 fetch/XHR/OkHttp/URLSession
         → 信封请求（内网 HTTP，携带 X-Fp-Device-* 头）
-        → FetchProxy 平台：设备校验 → Mock 匹配 → 转发真实目标 → 记录会话
+        → FetchTools 平台：设备校验 → Mock 匹配 → 转发真实目标 → 记录会话
         → 响应原样回传 SDK → 业务无感知
 ```
 
@@ -28,15 +28,18 @@
 
 ```
 packages/
-├── shared/          协议常量、信封编解码、通配符等跨端契约（@fetchproxy/shared）
-├── server/          平台服务端 + 内置看板，npm 包 fetchproxy
-├── sdk-web/         Web SDK：fetch/XHR 拦截 + 悬浮球配置面板（@fetchproxy/sdk-web）
-├── plugin-vite/     Vite 插件，开发模式自动注入 SDK（@fetchproxy/plugin-vite）
-└── dashboard/       （规划，当前看板为 server/public 下的原生静态 SPA）
+├── shared/          协议常量、信封编解码、通配符等跨端契约（@fetch-tools/fetchproxy-shared）
+├── core/            统一拦截层：注册/心跳/信封/转发兜底，各端 SDK 共用（@fetch-tools/fetchproxy-core）
+├── server/          平台服务端 + 内置看板，npm 包 @fetch-tools/fetchproxy-server（CLI 命令 fetch-tools）
+├── sdk-web/         Web SDK：fetch/XHR 拦截 + 悬浮球配置面板（@fetch-tools/fetchproxy-sdk-web）
+├── sdk-weapp/       微信小程序 SDK：wx.request 拦截（@fetch-tools/fetchproxy-sdk-weapp）
+├── sdk-uniapp/      UniApp SDK：uni.request 拦截（@fetch-tools/fetchproxy-sdk-uniapp）
+├── sdk-taro/        Taro SDK：Taro.request 拦截（@fetch-tools/fetchproxy-sdk-taro）
+├── plugin-vite/     Vite 插件，开发模式自动注入 Web SDK（@fetch-tools/fetchproxy-plugin-vite）
+└── plugin-webpack/  Webpack 5 插件，开发模式自动注入 Web SDK（@fetch-tools/fetchproxy-plugin-webpack）
 examples/web-demo/   前端接入示例
-scripts/smoke.mjs    端到端冒烟测试
-docs/                技术设计文档（6 篇）
-native/              Android / iOS SDK（M3）
+scripts/             服务端与 SDK 两套冒烟测试（npm run smoke）
+docs/                技术设计文档 01~05 + 使用文档 06
 ```
 
 ## 快速开始
@@ -46,7 +49,7 @@ native/              Android / iOS SDK（M3）
 ```bash
 npm install
 npm start -- --port 8200
-# 等价于 node packages/server/bin/fetchproxy.js start --port 8200
+# 等价于 node packages/server/bin/fetch-tools.js start --port 8200
 ```
 
 启动后打开看板 `http://localhost:8200`：
@@ -56,7 +59,7 @@ npm start -- --port 8200
 - **Mock 管理**：新建 / 启停 / 编辑规则，支持全局、按 App、按设备三种范围；
 - **实时会话**：按设备 / 方法 / 状态 / 关键字过滤，查看完整请求响应。
 
-设备、注册码、Mock 规则持久化在 `.fetchproxy/`（SQLite，原生模块不可用时自动降级 JSON 文件）；会话只存内存环形缓冲，重启清空。
+设备、注册码、Mock 规则持久化在 `.fetch-tools/`（SQLite，原生模块不可用时自动降级 JSON 文件）；会话只存内存环形缓冲，重启清空。
 
 ### 2. 跑 Web 示例
 
@@ -74,9 +77,9 @@ npm run dev --workspace=web-demo
 ### 3. 业务工程接入
 
 ```ts
-import { createFetchProxy } from '@fetchproxy/sdk-web';
+import { createFetchTools } from '@fetch-tools/fetchproxy-sdk-web';
 
-const fp = createFetchProxy({
+const fp = createFetchTools({
   platform: 'http://192.168.1.20:8200',
   app: { name: 'my-h5', platform: 'web' },
   include: ['**/api/**'],
@@ -87,10 +90,10 @@ fp.install();
 或使用 Vite 插件（仅 dev 模式生效，生产构建零残留）：
 
 ```ts
-import { fetchProxy } from '@fetchproxy/plugin-vite';
+import { fetchTools } from '@fetch-tools/fetchproxy-plugin-vite';
 
 export default {
-  plugins: [fetchProxy({ platform: 'http://192.168.1.20:8200', app: { name: 'my-h5', platform: 'web' } })],
+  plugins: [fetchTools({ platform: 'http://192.168.1.20:8200', app: { name: 'my-h5', platform: 'web' } })],
 };
 ```
 
@@ -100,7 +103,7 @@ export default {
 npm run smoke
 ```
 
-覆盖：手动注册 pending 拦截、审批后透传、POST body 透传、注册码激活、Mock 命中与计数、设备批量删除 / 清空，共 13 项断言。
+覆盖服务端 27 项（注册审批、透传、缓存/编码头清洗、Mock 互斥、设备管理、SPA 回退）与 SDK 22 项（统一拦截层、回调式/Promise 式 hook、兜底重发、webpack 插件注入、纯 JS base64 往返），共 49 项断言。
 
 ## 主要 API
 
@@ -123,6 +126,7 @@ npm run smoke
 - [docs/03-server.md](./docs/03-server.md) 服务端、存储分层、Mock 引擎、看板
 - [docs/04-sdks.md](./docs/04-sdks.md) 各端 SDK 设计
 - [docs/05-roadmap.md](./docs/05-roadmap.md) 已确认决策、里程碑、风险
+- [docs/06-usage.md](./docs/06-usage.md) 使用手册：平台启动、四端 SDK 接入、看板与 Mock 操作、故障排查
 
 ## 当前边界（M1）
 

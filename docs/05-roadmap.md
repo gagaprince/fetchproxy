@@ -7,11 +7,11 @@
 | 1 | 身份维度 | 去掉 appId / 项目，设备为唯一身份维度；同机不同 App 靠沙箱隔离自然区分 |
 | 2 | 待确认设备权限 | `pending` 设备**禁止转发**，看板审批为 `active` 后才放行（`DEVICE_PENDING` 403） |
 | 3 | 注册码策略 | **长期有效、不限次数**，看板可手动作废 / 重新生成 |
-| 4 | URL Scheme | 采用 `fetchproxy://` |
+| 4 | URL Scheme | 采用 `fetch-tools://` |
 | 5 | 重装 App | 不做设备合并，重装即重新注册；看板支持单删、批量删除、一键清空所有设备 |
 | 6 | 存储分层 | 设备 / 注册码 / Mock 规则等持久数据 → SQLite，原生模块不可用时降级 JSON 文件；**Session 只存内存环形缓冲，重启清空** |
 | 7 | 手动注册 | 默认开启（照顾无相机的 Web 端），可配置关闭只允许扫码 |
-| 8 | 项目命名 | **FetchProxy**；npm 包 `fetchproxy`，SDK 包 `@fetchproxy/*`；协议头统一 `X-Fp-*` |
+| 8 | 项目命名 | **FetchTools**；npm 包 `fetch-tools`，SDK 包 `@fetch-tools/fetchproxy-*`；协议头统一 `X-Fp-*` |
 | 9 | Node 基线 | ≥ 20 LTS |
 | 10 | 看板技术栈 | 无强约束，v1 用原生 HTML/CSS/JS 静态 SPA 降低工具链成本，后续可迁 Vue3 |
 | 11 | 管理 API 鉴权 | v1 不鉴权（内网信任网络），云端形态再补 |
@@ -59,7 +59,7 @@
 
 - [x] 设备维度身份模型与沙箱机制
 - [x] 扫码 / 手动两条入网路径与 pending 审批
-- [x] 长期注册码与 `fetchproxy://` Scheme
+- [x] 长期注册码与 `fetch-tools://` Scheme
 - [x] 存储分层（SQLite/JSON 持久 + 内存会话）
 - [x] Mock 提前到 M1 且平台可编辑管理
 - [x] 命名、Node 基线、无鉴权、仅 HTTP、monorepo 形态

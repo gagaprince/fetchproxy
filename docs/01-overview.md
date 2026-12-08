@@ -48,7 +48,7 @@ SDK 运行在业务进程内部，在请求**发出之前**就改写目标地址
 
 | 概念 | 说明 |
 | --- | --- |
-| 平台服务端（Server） | Node 实现的 HTTP 服务，负责设备注册审批、Mock 匹配、信封转发、记录、回传、看板展示，npm 包 `fetchproxy` 发布 |
+| 平台服务端（Server） | Node 实现的 HTTP 服务，负责设备注册审批、Mock 匹配、信封转发、记录、回传、看板展示，npm 包 `@fetch-tools/fetchproxy-server` 发布（CLI 名 `fetch-tools`） |
 | 上报端（Reporter） / SDK | 集成在业务工程里的拦截库，各形态共享同一协议 |
 | 设备（Device） | 平台的一等身份维度。一次「某个 App 安装在某台设备上」的注册对应一个设备记录，分配 `deviceId` + `deviceToken` |
 | 设备标识 | 平台生成的 `dev_xxxx`。**按 App 隔离**：同一台手机装两个 App 各自注册，得到两个标识；同一个 App 装在两台手机上也是两个标识 |
@@ -85,7 +85,7 @@ flowchart LR
     IOSSDK[iOS SDK\n调试面板 · URL Scheme]
   end
 
-  subgraph 平台服务端 FetchProxy Server[Node.js · npm 包 fetchproxy]
+  subgraph 平台服务端 FetchTools Server[Node.js · npm 包 @fetch-tools/fetchproxy-server（CLI 命令 fetch-tools）]
     REG[设备注册服务\nRegistration]
     MOCK[Mock 引擎\n规则匹配]
     RELAY[转发引擎 Relay Engine]
@@ -181,7 +181,7 @@ sequenceDiagram
 ```mermaid
 flowchart LR
   subgraph 同一办公网/WiFi
-    DEV[开发者电脑\nfetchproxy start :8200]
+    DEV[开发者电脑\nfetch-tools start :8200]
     PHONE[A 手机 扫码注册 → dev_a1]
     PAD[B 手机 手动注册 → 待确认 → 审批 active]
     BROWSER[浏览器打开看板\nhttp://电脑IP:8200]
@@ -223,14 +223,14 @@ flowchart LR
 ## 8. 仓库结构规划
 
 ```
-fetchproxy/
+fetch-tools/
 ├── docs/                         # 本设计文档
 ├── packages/
 │   ├── shared/                   # 协议常量、TS 类型、信封编解码（所有端的契约源）
-│   ├── server/                   # 平台服务端（含看板 dist 托管），发布 fetchproxy
-│   ├── sdk-web/                  # Web 核心 SDK（含悬浮球面板），发布 @fetchproxy/sdk-web
-│   ├── plugin-vite/              # Vite 插件，发布 @fetchproxy/plugin-vite
-│   ├── plugin-webpack/           # Webpack 插件，发布 @fetchproxy/plugin-webpack
+│   ├── server/                   # 平台服务端（含看板 dist 托管），发布 @fetch-tools/fetchproxy-server
+│   ├── sdk-web/                  # Web 核心 SDK（含悬浮球面板），发布 @fetch-tools/fetchproxy-sdk-web
+│   ├── plugin-vite/              # Vite 插件，发布 @fetch-tools/fetchproxy-plugin-vite
+│   ├── plugin-webpack/           # Webpack 插件，发布 @fetch-tools/fetchproxy-plugin-webpack
 │   └── dashboard/                # Vue3 看板（注册中心/设备/Mock/会话），构建产物拷贝进 server
 ├── native/
 │   ├── android/                  # Android SDK（独立 Gradle 发布，后续可拆仓）

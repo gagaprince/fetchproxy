@@ -42,7 +42,7 @@ http://192.168.1.20:8200/register?code=rc_8f3a217e9c4d
 ```
 
 - URL 指向平台自身，**平台地址隐含在链接里**，设备扫码即知道往哪里发请求；
-- 原生 App 注册自定义 URL Scheme：`fetchproxy://register?platform=<urlencoded平台地址>&code=rc_xxx`，承接系统相机 / 浏览器跳转；不支持 Scheme 时用 App 内扫码解析同一 URL；
+- 原生 App 注册自定义 URL Scheme：`fetch-tools://register?platform=<urlencoded平台地址>&code=rc_xxx`，承接系统相机 / 浏览器跳转；不支持 Scheme 时用 App 内扫码解析同一 URL；
 - 注册页同时提供平台地址与注册码纯文本，作为扫码不可用时的兜底录入信息。
 
 ### 3.3 注册接口
@@ -117,6 +117,8 @@ http://192.168.1.20:8200/register?code=rc_8f3a217e9c4d
 | `X-Fp-Request-Id` | 是 | SDK 生成的 UUID v4，单次请求全局唯一 |
 | `X-Fp-Envelope` | 是 | base64url 编码的信封 JSON，结构见 4.2 |
 | `Content-Type` | 是* | 与原始请求一致；`multipart` 保留原始 boundary；GET 无体省略 |
+
+> 命名说明：产品与 npm 包已更名为 FetchTools（`@fetch-tools/fetchproxy-*`），但线路协议头前缀 `X-Fp-*` 属于跨端稳定契约、不占用 npm 命名，保持不变以避免协议层面的无谓变更；新端接入仍按上表实现。
 
 ### 4.2 信封（Envelope）结构
 

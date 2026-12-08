@@ -1,8 +1,8 @@
-import { HEADERS } from '@fetchproxy/shared';
-import { createProxyEngine } from '@fetchproxy/core';
+import { HEADERS } from '@fetch-tools/fetchproxy-shared';
+import { createProxyEngine } from '@fetch-tools/fetchproxy-core';
 import { mountPanel } from './panel.js';
 
-export function createFetchProxy(inputConfig = {}) {
+export function createFetchTools(inputConfig = {}) {
   const storage = {
     getItem: (key) => localStorage.getItem(key),
     setItem: (key, value) => localStorage.setItem(key, value),
@@ -158,7 +158,7 @@ export function createFetchProxy(inputConfig = {}) {
     window.fetch = originalFetch;
     window.XMLHttpRequest = OriginalXHR;
     engine.stop();
-    document.getElementById('fetchproxy-host')?.remove();
+    document.getElementById('fetch-tools-host')?.remove();
     installed = false;
   }
 

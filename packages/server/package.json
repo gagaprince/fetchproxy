@@ -1,14 +1,14 @@
 {
-  "name": "fetchproxy",
+  "name": "@fetch-tools/fetchproxy-server",
   "version": "0.1.0",
   "type": "module",
   "description": "应用层抓包调试平台：设备注册、请求透传、Mock 管理、会话看板",
   "main": "./src/server.js",
   "bin": {
-    "fetchproxy": "./bin/fetchproxy.js"
+    "fetch-tools": "./bin/fetch-tools.js"
   },
   "scripts": {
-    "start": "node bin/fetchproxy.js start"
+    "start": "node bin/fetch-tools.js start"
   },
   "engines": { "node": ">=20" },
   "dependencies": {

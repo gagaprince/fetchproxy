@@ -1,4 +1,4 @@
-import { createProxyEngine, pickHeader } from '@fetchproxy/core';
+import { createProxyEngine, pickHeader } from '@fetch-tools/fetchproxy-core';
 
 export function createUniappProxy(inputConfig = {}) {
   const uniApi = inputConfig.uni ?? globalThis.uni;

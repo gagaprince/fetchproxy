@@ -5,7 +5,7 @@ import os from 'node:os';
 export const DEFAULT_CONFIG = {
   port: 8200,
   host: '0.0.0.0',
-  dataDir: '.fetchproxy',
+  dataDir: '.fetch-tools',
   session: {
     maxSessions: 5000,
     maxBodySize: 1024 * 1024,

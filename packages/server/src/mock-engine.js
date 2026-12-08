@@ -1,4 +1,4 @@
-import { matchUrl } from '@fetchproxy/shared';
+import { matchUrl } from '@fetch-tools/fetchproxy-shared';
 
 export class MockEngine {
   constructor(store) {

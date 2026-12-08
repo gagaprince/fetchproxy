@@ -1,16 +1,16 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { randomId } from '@fetchproxy/shared';
+import { randomId } from '@fetch-tools/fetchproxy-shared';
 
 export async function createPersistentStore(dataDir) {
   fs.mkdirSync(dataDir, { recursive: true });
   try {
     const module = await import('better-sqlite3');
     const Database = module.default ?? module;
-    const dbFile = path.join(dataDir, 'fetchproxy.db');
+    const dbFile = path.join(dataDir, 'fetch-tools.db');
     return new SqliteStore(new Database(dbFile));
   } catch (error) {
-    console.warn(`[fetchproxy] better-sqlite3 不可用（${error.message.split('\n')[0]}），降级为 JSON 文件存储`);
+    console.warn(`[fetch-tools] better-sqlite3 不可用（${error.message.split('\n')[0]}），降级为 JSON 文件存储`);
     return new JsonStore(path.join(dataDir, 'state.json'));
   }
 }
