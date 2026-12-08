@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.fetchproxy/
+*.log
+.DS_Store
+coverage/
+.idea/
+.vscode/
+/.npm-cache/

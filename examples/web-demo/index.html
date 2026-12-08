@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head><meta charset="UTF-8" /><title>FetchProxy Web Demo</title></head>
+<body>
+  <h2>FetchProxy 接入示例</h2>
+  <p>右下角悬浮球可配置平台地址；手动注册的设备需要在看板审批。</p>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <button id="btn-fetch-get">fetch GET</button>
+    <button id="btn-fetch-post">fetch POST JSON</button>
+    <button id="btn-xhr">XHR GET</button>
+    <button id="btn-local">本地目标 GET（9100）</button>
+  </div>
+  <pre id="output" style="margin-top:16px;padding:12px;background:#0f172a;color:#7dd3fc;border-radius:8px;min-height:120px"></pre>
+  <script type="module" src="/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,134 @@
+# FetchProxy · 应用层抓包调试平台
+
+面向开发 / 测试环境的抓包效率工具。SDK 在**应用层**拦截业务请求并转发到平台，由平台代为请求真实服务、完整记录请求与响应，天然不需要在手机上安装或信任任何证书，换设备零初始化。
+
+> 状态：M1 已落地（注册审批 + HTTP 透传 + Mock + 看板），仅支持 HTTP/HTTPS，不支持 WebSocket。
+
+## 为什么不是 Charles
+
+| 痛点（Charles 类代理） | FetchProxy 的做法 |
+| --- | --- |
+| 手机必须安装并信任 CA 证书 | 应用层拦截改写目标地址，无 TLS 中间人，零证书 |
+| Android 7+ 默认不信任用户证书 | 不依赖系统证书体系 |
+| 换设备重做代理 / 证书初始化 | 平台启动一次，设备扫码或录入地址注册即可 |
+| 共享与区分设备麻烦 | 每台设备独立 `deviceId`，看板按设备归类、审批、删除 |
+
+## 工作原理
+
+```
+业务代码 → SDK 拦截 fetch/XHR/OkHttp/URLSession
+        → 信封请求（内网 HTTP，携带 X-Fp-Device-* 头）
+        → FetchProxy 平台：设备校验 → Mock 匹配 → 转发真实目标 → 记录会话
+        → 响应原样回传 SDK → 业务无感知
+```
+
+平台不可用时 SDK 默认自动降级直连，不阻塞开发。完整协议见 [docs/02-protocol.md](./docs/02-protocol.md)。
+
+## 仓库结构
+
+```
+packages/
+├── shared/          协议常量、信封编解码、通配符等跨端契约（@fetchproxy/shared）
+├── server/          平台服务端 + 内置看板，npm 包 fetchproxy
+├── sdk-web/         Web SDK：fetch/XHR 拦截 + 悬浮球配置面板（@fetchproxy/sdk-web）
+├── plugin-vite/     Vite 插件，开发模式自动注入 SDK（@fetchproxy/plugin-vite）
+└── dashboard/       （规划，当前看板为 server/public 下的原生静态 SPA）
+examples/web-demo/   前端接入示例
+scripts/smoke.mjs    端到端冒烟测试
+docs/                技术设计文档（6 篇）
+native/              Android / iOS SDK（M3）
+```
+
+## 快速开始
+
+### 1. 安装与启动平台
+
+```bash
+npm install
+npm start -- --port 8200
+# 等价于 node packages/server/bin/fetchproxy.js start --port 8200
+```
+
+启动后打开看板 `http://localhost:8200`：
+
+- **注册中心**：查看长期注册码与二维码，审批手动注册的设备；
+- **设备管理**：改名、禁用、单删、批量删除、一键清空；
+- **Mock 管理**：新建 / 启停 / 编辑规则，支持全局、按 App、按设备三种范围；
+- **实时会话**：按设备 / 方法 / 状态 / 关键字过滤，查看完整请求响应。
+
+设备、注册码、Mock 规则持久化在 `.fetchproxy/`（SQLite，原生模块不可用时自动降级 JSON 文件）；会话只存内存环形缓冲，重启清空。
+
+### 2. 跑 Web 示例
+
+```bash
+npm run dev --workspace=web-demo
+```
+
+浏览器打开 `http://localhost:5173`：
+
+1. 右下角悬浮球 → 填入平台地址 `localhost:8200` → 连接并注册（设备进入待审批）；
+2. 在看板「注册中心」审批该设备；
+3. 点击页面上的 fetch / XHR 按钮，在「实时会话」查看抓包结果；
+4. 在「Mock 管理」新建一条 `**/jsonplaceholder.typicode.com/**` 规则，再次请求即可命中 Mock。
+
+### 3. 业务工程接入
+
+```ts
+import { createFetchProxy } from '@fetchproxy/sdk-web';
+
+const fp = createFetchProxy({
+  platform: 'http://192.168.1.20:8200',
+  app: { name: 'my-h5', platform: 'web' },
+  include: ['**/api/**'],
+});
+fp.install();
+```
+
+或使用 Vite 插件（仅 dev 模式生效，生产构建零残留）：
+
+```ts
+import { fetchProxy } from '@fetchproxy/plugin-vite';
+
+export default {
+  plugins: [fetchProxy({ platform: 'http://192.168.1.20:8200', app: { name: 'my-h5', platform: 'web' } })],
+};
+```
+
+## 冒烟测试
+
+```bash
+npm run smoke
+```
+
+覆盖：手动注册 pending 拦截、审批后透传、POST body 透传、注册码激活、Mock 命中与计数、设备批量删除 / 清空，共 13 项断言。
+
+## 主要 API
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| ANY | `/capture/v1/relay` | SDK 信封转发入口 |
+| POST | `/api/devices/register` | 设备注册（带注册码 active，不带 pending） |
+| POST | `/api/devices/heartbeat` | 心跳与配置下发 |
+| GET/POST | `/api/devices/register-code` | 查看 / 重新生成长期注册码 |
+| GET/PATCH/DELETE | `/api/devices[/:id]` | 设备查询、审批、禁用、删除 |
+| POST | `/api/devices/batch-delete`、`/clear` | 批量删除 / 一键清空 |
+| CRUD | `/api/mock-rules` | Mock 规则管理与启停 |
+| GET | `/api/sessions[/:rid]` | 内存会话查询与详情 |
+
+## 技术文档
+
+- [docs/README.md](./docs/README.md) 文档索引与评审顺序
+- [docs/01-overview.md](./docs/01-overview.md) 总体架构、拓扑、概念
+- [docs/02-protocol.md](./docs/02-protocol.md) Proto v1 通信协议
+- [docs/03-server.md](./docs/03-server.md) 服务端、存储分层、Mock 引擎、看板
+- [docs/04-sdks.md](./docs/04-sdks.md) 各端 SDK 设计
+- [docs/05-roadmap.md](./docs/05-roadmap.md) 已确认决策、里程碑、风险
+
+## 当前边界（M1）
+
+- 仅 HTTP/HTTPS，不抓 WebSocket；响应体当前为缓冲转发，SSE / 流式优化在 M2；
+- 管理 API v1 不鉴权，默认内网监听，请勿暴露公网；
+- 浏览器 forbidden 头（Cookie 等）纯注入模式无法携带，Cookie 鉴权场景走 M2 的 devServer proxy 模式；
+- Android / iOS SDK 在 M3 交付。
+
+**仅限开发 / 测试环境使用，禁止接入生产流量。**

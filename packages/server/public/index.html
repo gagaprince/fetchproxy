@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FetchProxy 抓包平台</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">⚡ FetchProxy</div>
+    <nav class="tabs">
+      <button class="tab active" data-tab="register">注册中心</button>
+      <button class="tab" data-tab="devices">设备管理</button>
+      <button class="tab" data-tab="mock">Mock 管理</button>
+      <button class="tab" data-tab="sessions">实时会话</button>
+    </nav>
+    <div id="ws-status" class="ws-off">WS 未连接</div>
+  </header>
+
+  <main>
+    <section class="page" id="page-register">
+      <div class="card-row">
+        <div class="card">
+          <h3>设备注册码（长期有效）</h3>
+          <img id="qr-img" alt="注册二维码" class="qr" />
+          <div class="code-line">注册码：<code id="reg-code">加载中...</code></div>
+          <div class="code-line small">链接：<code id="reg-url"></code></div>
+          <div class="actions">
+            <button id="btn-copy-url" class="btn">复制注册链接</button>
+            <button id="btn-regen-code" class="btn warn">重新生成（旧码作废）</button>
+          </div>
+        </div>
+        <div class="card grow">
+          <h3>待确认设备（审批后才能转发请求）</h3>
+          <table class="data-table">
+            <thead><tr><th>设备</th><th>App</th><th>平台</th><th>注册时间</th><th>操作</th></tr></thead>
+            <tbody id="pending-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="page hidden" id="page-devices">
+      <div class="card">
+        <div class="actions between">
+          <h3>设备列表</h3>
+          <div>
+            <button id="btn-batch-delete" class="btn warn">批量删除选中</button>
+            <button id="btn-clear-devices" class="btn danger">一键清空所有设备</button>
+          </div>
+        </div>
+        <table class="data-table">
+          <thead><tr><th style="width:36px"><input type="checkbox" id="device-check-all" /></th><th>状态</th><th>名称</th><th>App</th><th>平台</th><th>来源</th><th>会话</th><th>最近活跃</th><th>操作</th></tr></thead>
+          <tbody id="devices-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="page hidden" id="page-mock">
+      <div class="card-row">
+        <div class="card grow">
+          <h3>Mock 规则</h3>
+          <table class="data-table">
+            <thead><tr><th>启用</th><th>名称</th><th>范围</th><th>匹配</th><th>响应</th><th>命中</th><th>操作</th></tr></thead>
+            <tbody id="mock-tbody"></tbody>
+          </table>
+        </div>
+        <div class="card">
+          <h3 id="mock-form-title">新建规则</h3>
+          <form id="mock-form" class="form">
+            <input type="hidden" id="mock-id" />
+            <label>名称<input id="mock-name" required placeholder="如：订单详情 Mock" /></label>
+            <label>范围
+              <select id="mock-scope">
+                <option value="global">全局</option>
+                <option value="app">按 App</option>
+                <option value="device">按设备</option>
+              </select>
+            </label>
+            <label id="mock-app-wrap" class="hidden">App 名称<input id="mock-app-name" placeholder="注册时上报的 app.name" /></label>
+            <label id="mock-device-wrap" class="hidden">设备
+              <select id="mock-device-id"></select>
+            </label>
+            <label>HTTP 方法
+              <select id="mock-method">
+                <option value="">任意</option><option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option><option>DELETE</option>
+              </select>
+            </label>
+            <label>URL 通配符<input id="mock-url" required placeholder="**/v1/orders/*" /></label>
+            <label>响应状态<input id="mock-status" type="number" value="200" /></label>
+            <label>响应头（JSON）<textarea id="mock-headers" rows="2">{"content-type":"application/json"}</textarea></label>
+            <label>响应体<textarea id="mock-body" rows="5">{"code":0,"data":{"mocked":true}}</textarea></label>
+            <label>延迟毫秒<input id="mock-delay" type="number" value="0" /></label>
+            <div class="actions">
+              <button type="submit" class="btn primary">保存规则</button>
+              <button type="button" class="btn" id="mock-reset">清空</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <section class="page hidden" id="page-sessions">
+      <div class="card">
+        <div class="filters">
+          <select id="filter-device"><option value="">全部设备</option></select>
+          <select id="filter-method">
+            <option value="">全部方法</option><option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option><option>DELETE</option>
+          </select>
+          <select id="filter-status">
+            <option value="">全部状态</option><option value="2">2xx</option><option value="3">3xx</option><option value="4">4xx</option><option value="5">5xx</option><option value="error">错误</option>
+          </select>
+          <input id="filter-keyword" placeholder="URL 关键字" />
+          <label class="inline"><input type="checkbox" id="filter-mocked" /> 仅看 Mock</label>
+          <button class="btn" id="btn-refresh">刷新</button>
+          <label class="inline"><input type="checkbox" id="live-pause" /> 暂停实时</label>
+          <button class="btn warn" id="btn-clear-sessions">清空会话</button>
+        </div>
+        <table class="data-table sessions">
+          <thead><tr><th>时间</th><th>设备</th><th>方法</th><th>状态</th><th>URL</th><th>Mock</th><th>耗时</th><th>大小</th></tr></thead>
+          <tbody id="sessions-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <div id="modal" class="modal hidden">
+    <div class="modal-box">
+      <div class="modal-head">
+        <span id="modal-title">会话详情</span>
+        <button id="modal-close" class="btn">关闭</button>
+      </div>
+      <div id="modal-body"></div>
+    </div>
+  </div>
+  <script src="/app.js"></script>
+</body>
+</html>
