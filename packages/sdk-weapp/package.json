@@ -7,7 +7,9 @@
     ".": "./src/index.js"
   },
   "dependencies": {
-    "@fetch-tools/fetchproxy-core": "0.1.0",
-    "@fetch-tools/fetchproxy-shared": "0.1.0"
-  }
+    "@fetch-tools/fetchproxy-core": "^0.1.0",
+    "@fetch-tools/fetchproxy-shared": "^0.1.0"
+  },
+  "files": ["src"],
+  "publishConfig": { "access": "public" }
 }

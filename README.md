@@ -118,6 +118,43 @@ npm run smoke
 | CRUD | `/api/mock-rules` | Mock 规则管理与启停 |
 | GET | `/api/sessions[/:rid]` | 内存会话查询与详情 |
 
+## npm 包清单与发布
+
+共 9 个可发布包（根包 `fetch-tools-monorepo` 与示例 `web-demo` 为 private，不发布）：
+
+| npm 包名 | 类型 | 说明 |
+| --- | --- | --- |
+| `@fetch-tools/fetchproxy-shared` | 基础库 | 协议常量、信封编解码、通配符 |
+| `@fetch-tools/fetchproxy-core` | 基础库 | 统一拦截层，各端 SDK 共用 |
+| `@fetch-tools/fetchproxy-server` | 服务端 | 平台服务 + 看板，安装后提供 `fetch-tools` CLI |
+| `@fetch-tools/fetchproxy-sdk-web` | SDK | 浏览器 fetch/XHR 拦截 + 悬浮球 |
+| `@fetch-tools/fetchproxy-sdk-weapp` | SDK | 微信小程序 `wx.request` 拦截 |
+| `@fetch-tools/fetchproxy-sdk-uniapp` | SDK | UniApp `uni.request` 拦截 |
+| `@fetch-tools/fetchproxy-sdk-taro` | SDK | Taro `Taro.request` 拦截 |
+| `@fetch-tools/fetchproxy-plugin-vite` | 构建插件 | Vite dev 模式自动注入 Web SDK |
+| `@fetch-tools/fetchproxy-plugin-webpack` | 构建插件 | Webpack 5 dev 模式自动注入 Web SDK |
+
+发布要点：
+
+- 均为 scoped 包，每个包已配置 `publishConfig.access=public`，也可发布时显式加 `--access public`；
+- 包间依赖使用 `^0.1.0` 范围，发版时按依赖顺序发布：`shared → core → 四个 SDK → 两个插件 → server`；
+- 每个包配置了 `files` 白名单，tarball 只含 `src`（server 额外含 `bin`、`public`）；
+- 本地预检：`npm pack --dry-run` 查看打包内容，`npm run smoke` 跑全部 49 项断言。
+
+```bash
+# 首次发布需要 npm login，且 @fetch-tools scope 已归属当前账号
+npm version 0.1.1 --workspace=@fetch-tools/fetchproxy-shared
+npm publish --workspace=@fetch-tools/fetchproxy-shared --access public
+# 其余包按依赖顺序重复 version + publish
+```
+
+发布后服务端用法：
+
+```bash
+npm i -g @fetch-tools/fetchproxy-server   # 或 npx @fetch-tools/fetchproxy-server start --port 8200
+fetch-tools start --port 8200
+```
+
 ## 技术文档
 
 - [docs/README.md](./docs/README.md) 文档索引与评审顺序

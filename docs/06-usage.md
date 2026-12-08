@@ -435,6 +435,28 @@ fetch-tools --version
 
 仓库源码内等价命令：`node packages/server/bin/fetch-tools.js <上述参数>`。
 
+### 7.1 发布后的三种使用方式
+
+```bash
+# 方式一：全局安装（推荐长期使用）
+npm i -g @fetch-tools/fetchproxy-server
+fetch-tools start --port 8200
+
+# 方式二：npx 免安装临时运行
+npx @fetch-tools/fetchproxy-server start --port 8200
+
+# 方式三：作为项目依赖固定版本
+npm i -D @fetch-tools/fetchproxy-server
+npx fetch-tools start --port 8200
+```
+
+注意事项：
+
+- 全局 / npx 安装后命令名仍是 `fetch-tools`，参数与源码方式完全一致；
+- 不指定 `--data-dir` 时，数据落在**当前工作目录**的 `.fetch-tools/`，建议固定在一个专用目录启动，避免换目录后看不到之前注册的设备；
+- `better-sqlite3` 是可选依赖，安装失败会自动降级 JSON 文件存储，不影响启动；
+- 业务工程只安装自己需要的 SDK 包即可，例如 Web 工程装 `@fetch-tools/fetchproxy-plugin-vite`，微信小程序装 `@fetch-tools/fetchproxy-sdk-weapp`，平台服务不需要每个业务工程都装。
+
 ## 8. 故障排查
 
 | 现象 | 原因 / 处理 |

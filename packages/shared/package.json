@@ -5,5 +5,7 @@
   "main": "./src/index.js",
   "exports": {
     ".": "./src/index.js"
-  }
+  },
+  "files": ["src"],
+  "publishConfig": { "access": "public" }
 }
