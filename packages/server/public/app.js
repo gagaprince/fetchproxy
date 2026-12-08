@@ -14,15 +14,30 @@ const api = async (url, options = {}) => {
 
 const state = { devices: [], rules: [], sessions: [], currentTab: 'register', livePaused: false, selectedId: null, detailTab: 'request', currentDetail: null };
 
+const TAB_ROUTES = { register: '/', devices: '/devices', mock: '/mocks', sessions: '/sessions' };
+const ROUTE_TABS = Object.fromEntries(Object.entries(TAB_ROUTES).map(([tab, route]) => [route, tab]));
+
+function activateTab(tab, { push = true } = {}) {
+  state.currentTab = tab;
+  $$('.tab').forEach((item) => item.classList.toggle('active', item.dataset.tab === tab));
+  $$('.page').forEach((page) => page.classList.add('hidden'));
+  $(`#page-${tab}`).classList.remove('hidden');
+  if (push && TAB_ROUTES[tab] !== location.pathname) {
+    history.pushState({ tab }, '', TAB_ROUTES[tab]);
+  }
+  refreshAll();
+}
+
 document.querySelectorAll('.tab').forEach((tab) => {
-  tab.addEventListener('click', () => {
-    state.currentTab = tab.dataset.tab;
-    $$('.tab').forEach((item) => item.classList.toggle('active', item === tab));
-    $$('.page').forEach((page) => page.classList.add('hidden'));
-    $(`#page-${state.currentTab}`).classList.remove('hidden');
-    refreshAll();
-  });
+  tab.addEventListener('click', () => activateTab(tab.dataset.tab));
 });
+window.addEventListener('popstate', () => {
+  activateTab(ROUTE_TABS[location.pathname] ?? 'register', { push: false });
+});
+const initialTab = ROUTE_TABS[location.pathname] ?? 'register';
+state.currentTab = initialTab;
+$$('.tab').forEach((item) => item.classList.toggle('active', item.dataset.tab === initialTab));
+$(`#page-${initialTab}`).classList.remove('hidden');
 
 function fmtTime(ts) {
   if (!ts) return '-';
@@ -100,7 +115,29 @@ async function loadDevices() {
   state.devices = list;
   renderDevices();
   renderPending();
+  renderRegisteredDevices();
   renderDeviceSelects();
+}
+
+function renderRegisteredDevices() {
+  const tbody = $('#registered-tbody');
+  if (!tbody) return;
+  tbody.innerHTML = state.devices.map((device) => `
+    <tr>
+      <td><span class="dot ${device.online ? 'online' : 'offline'}"></span><span class="badge ${device.status}">${device.status}</span></td>
+      <td>${escapeHtml(device.name)} <small style="color:#64748b">${escapeHtml(device.deviceId)}</small></td>
+      <td>${escapeHtml(device.app.name)} ${escapeHtml(device.app.version ?? '')}</td>
+      <td>${escapeHtml(device.app.platform)} · ${escapeHtml(device.fingerprint.deviceModel ?? '')}</td>
+      <td>${escapeHtml(device.registerSource)}</td>
+      <td>${fmtTime(device.lastSeenAt)}</td>
+      <td>
+        ${device.status === 'pending' ? `<button class="btn small primary" data-approve="${device.deviceId}">审批</button>` : ''}
+        ${device.status === 'disabled'
+          ? `<button class="btn small primary" data-status="${device.deviceId}" data-value="active">启用</button>`
+          : `<button class="btn small warn" data-status="${device.deviceId}" data-value="disabled">禁用</button>`}
+        <button class="btn small danger" data-delete="${device.deviceId}">删除</button>
+      </td>
+    </tr>`).join('') || '<tr><td colspan="7" style="color:#64748b">暂无已注册设备</td></tr>';
 }
 
 function renderPending() {
@@ -391,7 +428,7 @@ function renderDetail(session) {
         <button class="btn primary" id="btn-add-mock">+ 添加 Mock</button>
       </div>
       <table class="data-table" style="margin-top:10px">
-        <thead><tr><th>启用</th><th>名称</th><th>范围</th><th>匹配</th><th>命中</th></tr></thead>
+        <thead><tr><th>启用</th><th>名称</th><th>范围</th><th>匹配</th><th>命中</th><th>操作</th></tr></thead>
         <tbody id="related-mock-tbody"></tbody>
       </table>
     </div>`;
@@ -424,7 +461,11 @@ function renderRelatedRules(session) {
       <td><span class="badge mock">${rule.scope}</span></td>
       <td>${rule.match.method || 'ANY'} ${escapeHtml(rule.match.urlPattern)}</td>
       <td>${rule.hitCount}</td>
-    </tr>`).join('') || '<tr><td colspan="5" style="color:#64748b">暂无相关规则，点右上角「添加 Mock」创建</td></tr>';
+      <td><button class="btn small" data-related-edit='${escapeHtml(JSON.stringify(rule))}'>编辑</button></td>
+    </tr>`).join('');
+  if (!related.length) {
+    $('#related-mock-tbody').innerHTML = '<tr><td colspan="6" style="color:#64748b">暂无相关规则，点右上角「添加 Mock」创建</td></tr>';
+  }
 
   $$('[data-related-toggle]').forEach((button) => button.addEventListener('click', async () => {
     const rule = state.rules.find((item) => item.id === button.dataset.relatedToggle);
@@ -438,16 +479,23 @@ function renderRelatedRules(session) {
     await loadRules();
     await loadSessions();
   }));
+  $$('[data-related-edit]').forEach((button) => button.addEventListener('click', () => {
+    openEditRuleDialog(JSON.parse(button.dataset.relatedEdit), session);
+  }));
 }
 
 function openAddMockDialog(session) {
+  $('#mock-modal-title').textContent = '从会话添加 Mock 规则';
+  $('#dlg-rule-id').value = '';
   const sourceHeaders = { ...(session.responseHeaders ?? {}) };
-  for (const name of ['content-encoding', 'content-length', 'transfer-encoding']) {
+  for (const name of ['content-encoding', 'content-length', 'transfer-encoding', 'cache-control', 'expires', 'etag', 'age', 'last-modified', 'pragma']) {
     delete sourceHeaders[name];
   }
   if (!Object.keys(sourceHeaders).length) sourceHeaders['content-type'] = 'application/json';
   $('#dlg-name').value = `Mock · ${session.method} ${session.path}`;
   $('#dlg-scope').value = 'device';
+  $('#dlg-app-name').value = '';
+  $('#dlg-app-wrap').classList.add('hidden');
   $('#dlg-method').value = session.method;
   $('#dlg-url').value = session.url;
   $('#dlg-status').value = session.status ?? 200;
@@ -456,6 +504,30 @@ function openAddMockDialog(session) {
   $('#dlg-delay').value = 0;
   $('#mock-modal').classList.remove('hidden');
 }
+
+function openEditRuleDialog(rule, session) {
+  $('#mock-modal-title').textContent = '编辑 Mock 规则';
+  $('#dlg-rule-id').value = rule.id;
+  $('#dlg-name').value = rule.name;
+  $('#dlg-scope').value = rule.scope;
+  $('#dlg-app-name').value = rule.appName ?? '';
+  $('#dlg-app-wrap').classList.toggle('hidden', rule.scope !== 'app');
+  $('#dlg-method').value = rule.match.method ?? session.method;
+  $('#dlg-url').value = rule.match.urlPattern;
+  $('#dlg-status').value = rule.response.status;
+  const headers = { ...(rule.response.headers ?? {}) };
+  for (const name of ['content-encoding', 'content-length', 'transfer-encoding', 'cache-control', 'expires', 'etag', 'age', 'last-modified', 'pragma']) {
+    delete headers[name];
+  }
+  $('#dlg-headers').value = JSON.stringify(headers, null, 2);
+  $('#dlg-body').value = rule.response.body ?? '';
+  $('#dlg-delay').value = rule.response.delayMs ?? 0;
+  $('#mock-modal').classList.remove('hidden');
+}
+
+$('#dlg-scope').addEventListener('change', () => {
+  $('#dlg-app-wrap').classList.toggle('hidden', $('#dlg-scope').value !== 'app');
+});
 
 $('#mock-modal-close').addEventListener('click', () => $('#mock-modal').classList.add('hidden'));
 $('#mock-modal-cancel').addEventListener('click', () => $('#mock-modal').classList.add('hidden'));
@@ -466,22 +538,26 @@ $('#mock-modal').addEventListener('click', (event) => {
 $('#mock-modal-form').addEventListener('submit', async (event) => {
   event.preventDefault();
   const session = state.currentDetail;
-  await api('/api/mock-rules', {
-    method: 'POST',
-    body: {
-      name: $('#dlg-name').value,
-      scope: $('#dlg-scope').value,
-      deviceId: $('#dlg-scope').value === 'device' ? session.deviceId : undefined,
-      match: { method: $('#dlg-method').value, urlPattern: $('#dlg-url').value },
-      response: {
-        status: Number($('#dlg-status').value),
-        headers: JSON.parse($('#dlg-headers').value || '{}'),
-        body: $('#dlg-body').value,
-        delayMs: Number($('#dlg-delay').value || 0),
-      },
-      enabled: true,
+  const scope = $('#dlg-scope').value;
+  const payload = {
+    name: $('#dlg-name').value,
+    scope,
+    appName: scope === 'app' ? $('#dlg-app-name').value : undefined,
+    deviceId: scope === 'device' ? session.deviceId : undefined,
+    match: { method: $('#dlg-method').value, urlPattern: $('#dlg-url').value },
+    response: {
+      status: Number($('#dlg-status').value),
+      headers: JSON.parse($('#dlg-headers').value || '{}'),
+      body: $('#dlg-body').value,
+      delayMs: Number($('#dlg-delay').value || 0),
     },
-  });
+  };
+  const ruleId = $('#dlg-rule-id').value;
+  if (ruleId) {
+    await api(`/api/mock-rules/${ruleId}`, { method: 'PATCH', body: payload });
+  } else {
+    await api('/api/mock-rules', { method: 'POST', body: { ...payload, enabled: true } });
+  }
   $('#mock-modal').classList.add('hidden');
   await loadRules();
   await loadSessions();

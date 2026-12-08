@@ -39,6 +39,13 @@
           </table>
         </div>
       </div>
+      <div class="card">
+        <h3>已注册设备</h3>
+        <table class="data-table">
+          <thead><tr><th>状态</th><th>名称</th><th>App</th><th>平台</th><th>来源</th><th>最近活跃</th><th>操作</th></tr></thead>
+          <tbody id="registered-tbody"></tbody>
+        </table>
+      </div>
     </section>
 
     <section class="page hidden" id="page-devices">
@@ -133,10 +140,11 @@
   <div id="mock-modal" class="modal hidden">
     <div class="modal-box">
       <div class="modal-head">
-        <span>从会话添加 Mock 规则</span>
+        <span id="mock-modal-title">从会话添加 Mock 规则</span>
         <button id="mock-modal-close" class="btn">关闭</button>
       </div>
       <form id="mock-modal-form" class="form">
+        <input type="hidden" id="dlg-rule-id" />
         <label>规则名称<input id="dlg-name" required /></label>
         <label>范围
           <select id="dlg-scope">
@@ -145,6 +153,7 @@
             <option value="global">全局</option>
           </select>
         </label>
+        <label id="dlg-app-wrap" class="hidden">App 名称<input id="dlg-app-name" placeholder="注册时上报的 app.name" /></label>
         <label>HTTP 方法<input id="dlg-method" readonly /></label>
         <label>URL 匹配（可编辑，支持通配符）<input id="dlg-url" required /></label>
         <label>响应状态<input id="dlg-status" type="number" /></label>

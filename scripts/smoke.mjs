@@ -160,11 +160,20 @@ check('会话按设备记录', sessions.data.total >= 2);
 
 // 5. 注册码注册 → 直接 active
 const codeInfo = await json(`${BASE}/api/devices/register-code`);
+check('注册码链接使用请求 Host 而非 localhost', codeInfo.data.registerUrl.startsWith(BASE));
 const qr = await json(`${BASE}/api/devices/register`, {
   method: 'POST',
   body: { code: codeInfo.data.code, clientId: uuid(), app, fingerprint },
 });
 check('带注册码注册直接 active', qr.data.status === 'active');
+
+// 5.1 History 路由回退：前端路径刷新返回 index.html，未知 API 仍为 JSON 404
+const spa = await fetch(`${BASE}/sessions`);
+const spaText = await spa.text();
+check('前端路由回退返回看板 HTML', spa.status === 200 && spaText.includes('FetchProxy'));
+const api404 = await fetch(`${BASE}/api/nonexistent`);
+const api404Body = await api404.json();
+check('未知 API 路径仍是 JSON 404', api404.status === 404 && api404Body.error.code === 'NOT_FOUND');
 
 // 6. Mock 规则命中
 const preflight = await fetch(`${BASE}${PATHS.relay}`, {

@@ -75,7 +75,7 @@ export async function createServer(options = {}) {
 
   app.get('/api/devices/register-code', async (_request, reply) => {
     const record = persistentStore.getRegisterCode();
-    const baseUrl = options.publicBaseUrl ?? `http://localhost:${config.port}`;
+    const baseUrl = options.publicBaseUrl ?? `${_request.protocol}://${_request.headers.host}`;
     const registerUrl = `${baseUrl}/register?code=${record.code}`;
     const qrDataUrl = await QRCode.toDataURL(registerUrl, { width: 240, margin: 1 });
     reply.send({ ...record, registerUrl, qrDataUrl });
@@ -83,7 +83,7 @@ export async function createServer(options = {}) {
 
   app.post('/api/devices/register-code', async (_request, reply) => {
     const record = persistentStore.regenerateRegisterCode();
-    const baseUrl = options.publicBaseUrl ?? `http://localhost:${config.port}`;
+    const baseUrl = options.publicBaseUrl ?? `${_request.protocol}://${_request.headers.host}`;
     const registerUrl = `${baseUrl}/register?code=${record.code}`;
     const qrDataUrl = await QRCode.toDataURL(registerUrl, { width: 240, margin: 1 });
     hub.broadcast('device.updated', { type: 'register-code' });
@@ -300,6 +300,12 @@ export async function createServer(options = {}) {
   });
   app.get('/register', async (_request, reply) => {
     reply.type('text/html').send(fs.readFileSync(path.join(__dirname, '..', 'public', 'register.html')));
+  });
+  app.setNotFoundHandler((request, reply) => {
+    if (request.url.startsWith('/api/') || request.url.startsWith('/capture/') || request.url.startsWith('/ws')) {
+      return reply.code(404).send({ error: { code: 'NOT_FOUND', message: `${request.method} ${request.url} not found` } });
+    }
+    return reply.type('text/html').send(fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html')));
   });
 
   await app.listen({ port: config.port, host: config.host });
