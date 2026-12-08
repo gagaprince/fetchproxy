@@ -10,6 +10,10 @@
   ],
   "scripts": {
     "start": "node packages/server/bin/fetch-tools.js start",
-    "smoke": "node scripts/smoke.mjs && node scripts/smoke-sdk.mjs"
+    "smoke": "node scripts/smoke.mjs && node scripts/smoke-sdk.mjs",
+    "release:check": "node scripts/publish/preflight.mjs",
+    "release:dry": "node scripts/publish/publish.mjs --dry-run --yes",
+    "release": "node scripts/publish/publish.mjs",
+    "release:version": "node scripts/publish/version.mjs"
   }
 }

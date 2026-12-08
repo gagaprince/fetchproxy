@@ -1,0 +1,4 @@
+# 复制为 .npmrc 后填入 npm Access Token（.npmrc 已在 .gitignore 中，禁止提交）
+# Token 申请：npmjs.com → 头像 → Access Tokens → Generate New Token → Automation
+//registry.npmjs.org/:_authToken=npm_替换为你的token
+@fetch-tools:registry=https://registry.npmjs.org/

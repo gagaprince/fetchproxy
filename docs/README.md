@@ -24,6 +24,7 @@
 | [04-sdks.md](./04-sdks.md) | 各端上报 SDK：设备注册与持久身份、Web 悬浮球、Vite/Webpack 插件、Android、iOS，含降级策略 | 各端拦截方案可行性、接入成本 |
 | [05-roadmap.md](./05-roadmap.md) | 里程碑排期、风险清单、待确认问题 | 排期与取舍、需要你拍板的决策点 |
 | [06-usage.md](./06-usage.md) | **使用手册**：环境要求、平台启动与配置、设备注册审批、统一拦截层、Web（Vite/Webpack/裸 SDK）与微信小程序 / UniApp / Taro 接入、看板与 Mock 操作、典型场景、CLI、故障排查 | 实际接入与日常使用，命令与代码严格对齐当前实现 |
+| [07-publish.md](./07-publish.md) | **npm 发布手册**：Access Token 申请与 `.npmrc` 配置、预检/演练/升版/正式发布命令、发布后安装验证、报错排查与安全规则 | 发版流程与凭证管理 |
 
 ## 3. 评审建议顺序
 

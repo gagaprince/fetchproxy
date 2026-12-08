@@ -137,15 +137,19 @@ npm run smoke
 发布要点：
 
 - 均为 scoped 包，每个包已配置 `publishConfig.access=public`，也可发布时显式加 `--access public`；
-- 包间依赖使用 `^0.1.0` 范围，发版时按依赖顺序发布：`shared → core → 四个 SDK → 两个插件 → server`；
+- 包间依赖使用 `^0.1.0` 范围，发布脚本按依赖拓扑自动排序（被依赖者先发，server 仅依赖 shared 会提前）；
 - 每个包配置了 `files` 白名单，tarball 只含 `src`（server 额外含 `bin`、`public`）；
-- 本地预检：`npm pack --dry-run` 查看打包内容，`npm run smoke` 跑全部 49 项断言。
+- 本地预检：`npm run release:check -- --dry-run` 检查元数据与打包内容，`npm run smoke` 跑全部 49 项断言。
 
 ```bash
-# 首次发布需要 npm login，且 @fetch-tools scope 已归属当前账号
-npm version 0.1.1 --workspace=@fetch-tools/fetchproxy-shared
-npm publish --workspace=@fetch-tools/fetchproxy-shared --access public
-# 其余包按依赖顺序重复 version + publish
+# 一次性配置：npmjs.com 生成 Automation Access Token，复制 .npmrc.example 为 .npmrc 并填入
+cp .npmrc.example .npmrc
+
+# 标准发版流程（完整说明见 docs/07-publish.md）
+npm run release:version -- 0.1.1   # 9 个包统一升版并同步内部依赖范围
+npm install && npm run smoke       # 刷新 lockfile 并回归
+npm run release:dry                # 打包演练，不写 registry
+npm run release                    # 预检 + 交互确认 + 拓扑发布 + 回查
 ```
 
 发布后服务端用法：
@@ -164,6 +168,7 @@ fetch-tools start --port 8200
 - [docs/04-sdks.md](./docs/04-sdks.md) 各端 SDK 设计
 - [docs/05-roadmap.md](./docs/05-roadmap.md) 已确认决策、里程碑、风险
 - [docs/06-usage.md](./docs/06-usage.md) 使用手册：平台启动、四端 SDK 接入、看板与 Mock 操作、故障排查
+- [docs/07-publish.md](./docs/07-publish.md) npm 发布手册：Token 配置、预检/演练/升版/发布、报错排查
 
 ## 当前边界（M1）
 
