@@ -1,14 +1,14 @@
 {
   "name": "@fetch-tools/fetchproxy-sdk-web",
-  "version": "0.2.0-beta.1",
+  "version": "0.2.0-beta.2",
   "type": "module",
   "main": "./dist/index.js",
   "exports": {
     ".": "./dist/index.js"
   },
   "dependencies": {
-    "@fetch-tools/fetchproxy-core": "^0.2.0-beta.1",
-    "@fetch-tools/fetchproxy-shared": "^0.2.0-beta.1"
+    "@fetch-tools/fetchproxy-core": "^0.2.0-beta.2",
+    "@fetch-tools/fetchproxy-shared": "^0.2.0-beta.2"
   },
   "files": ["dist"],
   "publishConfig": { "access": "public" }

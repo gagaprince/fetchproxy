@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createServer } from '../packages/server/src/server.js';
 import { createProxyEngine, IDENTITY_KEY, pickHeader, appendQuery } from '../packages/core/src/index.js';
-import { base64UrlEncode, base64UrlDecode, encodeEnvelope, buildRelayPath } from '../packages/shared/src/index.js';
+import { base64UrlEncode, base64UrlDecode, encodeEnvelope, decodeEnvelope, buildRelayPath, HEADERS } from '../packages/shared/src/index.js';
 import FetchToolsWebpackPlugin from '../packages/plugin-webpack/src/index.cjs';
 
 const PORT = 8322;
@@ -27,7 +27,9 @@ check('buildRelayPath 不二次编码已编码字符，仅转义非 ASCII',
   buildRelayPath('http://a.example.com/s/%E4%B8%AD?k=%E4%B8%AD') === '/proxy/a.example.com/s/%E4%B8%AD?k=%E4%B8%AD'
   && buildRelayPath('http://a.example.com/s/中文') === '/proxy/a.example.com/s/%E4%B8%AD%E6%96%87');
 
+let lastTargetHeaders = null;
 const target = http.createServer((req, res) => {
+  lastTargetHeaders = req.headers;
   if (req.url.startsWith('/api/local')) {
     res.setHeader('content-type', 'application/json');
     res.end(JSON.stringify({ ok: true, from: 'real-target', query: req.url.includes('?') ? req.url.slice(req.url.indexOf('?') + 1) : '' }));
@@ -218,6 +220,71 @@ const flakyOutcome = await new Promise((resolve, reject) => {
   });
 });
 check('回调式 hook 网络失败触发兜底', flakyOutcome.data.via === 'direct-fallback' && failCalls === 2);
+
+// 6.3 回调式 hook：业务未显式设置 content-type 时按小程序运行时默认补 application/json
+const capturedMiniOptions = [];
+const captureNative = (options) => {
+  capturedMiniOptions.push(options);
+  setImmediate(() => options.success({ statusCode: 200, header: {}, data: { ok: 1 } }));
+  return { abort() {} };
+};
+const captureHook = engine.createCallbackHook(captureNative);
+await new Promise((resolve) => {
+  captureHook({
+    url: `http://127.0.0.1:${TARGET_PORT}/api/local`,
+    method: 'POST',
+    header: { 'X-Trace-Id': 't1', userId: 21236 },
+    data: { pageNum: 1 },
+    success: resolve,
+  });
+});
+const postMiniRelay = capturedMiniOptions.find((item) => item.url.includes('/proxy/'));
+const postMiniEnvelope = decodeEnvelope(postMiniRelay.header[HEADERS.envelope]);
+check('小程序 hook 缺省 content-type 自动补 application/json 进信封',
+  postMiniEnvelope.headers['content-type'] === 'application/json');
+check('relay 外层头同步携带 content-type',
+  postMiniRelay.header['content-type'] === 'application/json');
+
+await new Promise((resolve) => {
+  captureHook({ url: `http://127.0.0.1:${TARGET_PORT}/api/local`, method: 'GET', success: resolve });
+});
+const getMiniRelay = capturedMiniOptions.filter((item) => item.url.includes('/proxy/')).pop();
+const getMiniEnvelope = decodeEnvelope(getMiniRelay.header[HEADERS.envelope]);
+check('无 body 的 GET 请求不强制补 content-type',
+  getMiniEnvelope.headers['content-type'] === undefined);
+
+// 6.4 服务端兜底：信封缺 content-type/user-agent 时取 relay 外层运行时头，数字头转字符串
+const fallbackEnvelope = encodeEnvelope({
+  rid: 'smoke-fallback-1',
+  deviceId: identity.deviceId,
+  method: 'POST',
+  url: `http://127.0.0.1:${TARGET_PORT}/api/local`,
+  headers: { 'X-Trace-Id': 't9', userId: 21236, source: 2 },
+  bodyMeta: { type: 'binary', truncated: false, fields: [] },
+  client: { sdk: 'sdk-uniapp', ts: Date.now() },
+  tags: {},
+});
+const fallbackResponse = await fetch(`${BASE}/proxy/127.0.0.1:${TARGET_PORT}/api/local`, {
+  method: 'POST',
+  headers: {
+    [HEADERS.version]: '1',
+    [HEADERS.deviceId]: identity.deviceId,
+    [HEADERS.deviceToken]: identity.deviceToken,
+    [HEADERS.requestId]: 'smoke-fallback-1',
+    [HEADERS.envelope]: fallbackEnvelope,
+    'content-type': 'application/json',
+    'user-agent': 'mini-runtime-ua/1.0',
+    referer: 'http://127.0.0.1:13709/',
+  },
+  body: JSON.stringify({ a: 1 }),
+});
+check('运行时注入头兜底后转发成功', fallbackResponse.status === 200);
+check('服务端兜底透传 content-type 与 user-agent',
+  lastTargetHeaders['content-type'] === 'application/json'
+  && lastTargetHeaders['user-agent'] === 'mini-runtime-ua/1.0');
+check('数字型请求头转字符串后透传',
+  lastTargetHeaders['userid'] === '21236' && lastTargetHeaders['source'] === '2');
+check('referer 页面头不参与兜底转发', lastTargetHeaders['referer'] === undefined);
 
 // 7. Promise 式 hook（Taro 风格）
 function promiseNative(options) {

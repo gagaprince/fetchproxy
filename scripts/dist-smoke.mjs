@@ -49,7 +49,9 @@ const reg = await (await j(`${base}/api/devices/register`, {
 })).json();
 await j(`${base}/api/devices/${reg.deviceId}`, { method: 'PATCH', body: { status: 'active' } });
 
+let lastTargetHeaders = null;
 const target = http.createServer((req, res) => {
+  lastTargetHeaders = req.headers;
   res.setHeader('content-type', 'application/json');
   res.end(JSON.stringify({ ok: true, via: 'dist', path: req.url }));
 });
@@ -72,11 +74,43 @@ const response = await fetch(relayUrl, {
   },
 });
 const data = await response.json();
-target.close();
 
 if (response.status !== 200 || data.via !== 'dist' || data.path !== '/dist-target?x=1') {
   console.error('dist e2e FAILED', response.status, data);
   process.exit(1);
 }
 console.log('dist e2e OK');
+
+// 运行时注入头兜底：信封不含 content-type/user-agent，由 relay 外层头补齐，数字头转字符串
+const fallbackEnvelope = {
+  rid: uuid(), deviceId: reg.deviceId, method: 'POST',
+  url: 'http://127.0.0.1:9199/dist-target',
+  headers: { 'X-Trace-Id': 't9', userId: 21236, source: 2 },
+  bodyMeta: { type: 'binary', truncated: false, fields: [] },
+  client: { sdk: 'sdk-uniapp', ts: Date.now() }, tags: {},
+};
+const fallbackResponse = await fetch(base + buildRelayPath(fallbackEnvelope.url), {
+  method: 'POST',
+  headers: {
+    [HEADERS.version]: '1',
+    [HEADERS.deviceId]: reg.deviceId,
+    [HEADERS.deviceToken]: reg.deviceToken,
+    [HEADERS.requestId]: fallbackEnvelope.rid,
+    [HEADERS.envelope]: encodeEnvelope(fallbackEnvelope),
+    'content-type': 'application/json',
+    'user-agent': 'mini-runtime-ua/1.0',
+  },
+  body: JSON.stringify({ a: 1 }),
+});
+const fallbackOk = fallbackResponse.status === 200
+  && lastTargetHeaders['content-type'] === 'application/json'
+  && lastTargetHeaders['user-agent'] === 'mini-runtime-ua/1.0'
+  && lastTargetHeaders['userid'] === '21236'
+  && lastTargetHeaders['source'] === '2';
+if (!fallbackOk) {
+  console.error('dist header fallback FAILED', fallbackResponse.status, lastTargetHeaders);
+  process.exit(1);
+}
+console.log('dist header fallback OK');
+target.close();
 }

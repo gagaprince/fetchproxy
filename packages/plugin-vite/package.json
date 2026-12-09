@@ -1,11 +1,11 @@
 {
   "name": "@fetch-tools/fetchproxy-plugin-vite",
-  "version": "0.2.0-beta.1",
+  "version": "0.2.0-beta.2",
   "type": "module",
   "main": "./dist/index.js",
   "exports": { ".": "./dist/index.js" },
   "dependencies": {
-    "@fetch-tools/fetchproxy-sdk-web": "^0.2.0-beta.1"
+    "@fetch-tools/fetchproxy-sdk-web": "^0.2.0-beta.2"
   },
   "peerDependencies": { "vite": ">=5" },
   "files": ["dist"],

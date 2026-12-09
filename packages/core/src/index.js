@@ -333,20 +333,23 @@ export function createProxyEngine(options = {}) {
 
   function normalizeMiniOptions(requestOptions) {
     const method = (requestOptions.method || 'GET').toUpperCase();
-    const headers = requestOptions.header ?? requestOptions.headers ?? {};
+    const headers = { ...(requestOptions.header ?? requestOptions.headers ?? {}) };
     let url = requestOptions.url;
     let data = requestOptions.data;
     if ((method === 'GET' || method === 'HEAD') && data && typeof data === 'object') {
       url = appendQuery(url, data);
       data = undefined;
     }
-    return {
-      method,
-      url,
-      headers,
-      data,
-      contentType: pickHeader(headers, 'content-type') ?? '',
-    };
+    const hasBody = data !== undefined && data !== null
+      && !(typeof data === 'string' && data.length === 0);
+    let contentType = pickHeader(headers, 'content-type');
+    // wx.request / uni.request / Taro.request 对有 body 的请求默认 content-type 为 application/json，
+    // 业务未显式设置时运行时会在原生层自动补，hook 阶段同步补齐，保证信封与运行时最终行为一致
+    if (!contentType && hasBody) {
+      contentType = 'application/json';
+      headers['content-type'] = contentType;
+    }
+    return { method, url, headers, data, contentType: contentType ?? '' };
   }
 
   // wx.request / uni.request 风格：success/fail/complete 回调，返回 RequestTask

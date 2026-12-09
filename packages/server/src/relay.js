@@ -65,8 +65,17 @@ function assertPublicIp(ip) {
   // 需要严格模式时在配置里开启 targetAllowlist 白名单。
 }
 
-function forwardHeaders(envelopeHeaders) {
+// 小程序运行时（微信 / UniApp / Taro）会在原生请求层自动补 content-type、user-agent 等头，
+// SDK hook 拿到的业务 header 里并不包含它们；relay 实际收到的外层头才是运行时的最终决定，
+// 与业务直连目标服务时发出的头一致，信封缺失时用它兜底
+const RUNTIME_FALLBACK_HEADERS = ['content-type', 'user-agent', 'accept'];
+
+function forwardHeaders(envelopeHeaders, incomingHeaders = {}) {
   const headers = lowerHeaderMap(envelopeHeaders);
+  const incoming = lowerHeaderMap(incomingHeaders);
+  for (const name of RUNTIME_FALLBACK_HEADERS) {
+    if (!headers[name] && incoming[name]) headers[name] = incoming[name];
+  }
   for (const name of Object.keys(headers)) {
     if (isHopByHop(name)) delete headers[name];
   }
@@ -158,10 +167,8 @@ export function createRelayHandler(deps) {
       if (!Buffer.isBuffer(requestBuffer)) {
         requestBuffer = Buffer.from(requestBuffer === undefined ? '' : JSON.stringify(requestBuffer));
       }
-      const requestContentType = envelope.headers?.['Content-Type']
-        ?? envelope.headers?.['content-type']
-        ?? request.headers['content-type']
-        ?? '';
+      const forwardedRequestHeaders = forwardHeaders(envelope.headers, request.headers);
+      const requestContentType = forwardedRequestHeaders['content-type'] ?? '';
       const maxBodySize = config.session.maxBodySize;
       const requestBody = buildStoredBody(requestBuffer, String(requestContentType), maxBodySize);
 
@@ -174,7 +181,7 @@ export function createRelayHandler(deps) {
         host: targetUrl.hostname,
         path: targetUrl.pathname,
         query: Object.fromEntries(targetUrl.searchParams),
-        requestHeaders: lowerHeaderMap(envelope.headers),
+        requestHeaders: forwardedRequestHeaders,
         requestBody: maskStoredBody(requestBody, config.maskRules),
         requestSize: requestBuffer.length,
         status: null,
@@ -230,7 +237,7 @@ export function createRelayHandler(deps) {
       try {
         targetResponse = await httpRequest(envelope.url, {
           method: envelope.method,
-          headers: forwardHeaders(envelope.headers),
+          headers: forwardedRequestHeaders,
           body: requestBuffer.length ? requestBuffer : undefined,
           timeoutMs: config.defaults.timeoutMs,
         });

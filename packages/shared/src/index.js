@@ -192,7 +192,10 @@ export function lowerHeaderMap(headers) {
   for (const [key, value] of Object.entries(headers)) {
     const keyLower = key.toLowerCase();
     if (value === undefined || value === null) continue;
-    out[keyLower] = value;
+    // 小程序业务代码可能传入数字型头（如 userId: 21236），Node 转发与 JSON 存储都要求字符串
+    out[keyLower] = Array.isArray(value)
+      ? value.map((item) => String(item))
+      : String(value);
   }
   return out;
 }

@@ -451,6 +451,9 @@ fp.onStateChange((state) => {});   // 订阅状态变化（可用来做自定义
 - 小程序三端：拦截 `wx.request` / `uni.request` / `Taro.request`；`uploadFile`、`downloadFile`、WebSocket 暂不支持；
 - 平台不可达、超时、设备待审批 / 被禁用时自动降级直连，开发不会被工具阻塞；
 - 小程序 `GET` 请求若以 `data` 传参，SDK 会自动合并到 URL 查询串后再转发；
+- 小程序运行时会在原生请求层自动补 `content-type`（有 body 时默认 `application/json`）、`user-agent` 等头，业务代码的 `header` 里看不到它们；SDK 已在 hook 阶段按运行时规则补齐 `content-type` 写进信封，平台对信封缺失的 `content-type` / `user-agent` / `accept` 还会再用 relay 外层实际收到的头兜底转发，两层保证目标服务拿到的头与直连一致；
+- 小程序业务代码若在 `header` 里传了数字型值（如 `userId: 21236`），平台转发前会统一转成字符串，避免底层请求库报错；
+- `referer` 属于小程序运行时保留头，转发时 relay 外层携带的是开发者工具 / 容器页面地址，与业务直连时的 referer 不同，因此不参与兜底转发，避免污染目标服务的来源校验；
 - 纯浏览器注入模式下无法携带 HttpOnly Cookie 等 JS 禁带头（浏览器限制），Cookie/Session 鉴权接口请使用构建插件的 devServer proxy 模式（M2 提供）。
 
 ## 5. 看板使用指南
@@ -568,6 +571,7 @@ npx fetch-tools start --port 8200
 | 请求 200 但页面报错 / 自动发了两次 | 多为旧版本缓存，强刷页面；当前版本响应已强制 `no-store` 并剥离编码 / 缓存头 |
 | 手机打不开看板 | 确认同网段、用电脑局域网 IP 而非 localhost；检查电脑防火墙是否放行端口 |
 | 小程序请求完全不上报 | 微信开发者工具勾选「详情 → 本地设置 → 不校验合法域名、TLS 版本以及 HTTPS 证书」；确认 `fp.install()` 早于业务请求执行；`getState()` 查看设备状态 |
+| 转发后目标服务收不到 `content-type` / `user-agent` | 业务未显式传 `content-type` 时由小程序运行时在原生层自动补，旧版 SDK 信封里没有该头；升级到 `0.2.0-beta.2` 及以上，SDK 与平台两层兜底后会与直连行为一致（见 4.10） |
 | 小程序设备一直待审批 | 小程序没有悬浮球，需在看板注册中心手动审批；或在 SDK 配置 `registerCode` 注册即激活 |
 | `better-sqlite3` 安装失败 | 不影响使用，会自动降级 JSON 文件存储，启动日志有提示 |
 | Ctrl+C 停不掉 | 当前版本已修复（强制断开连接后退出）；如遇卡死可 `lsof -i :8200` 找进程后 `kill` |
