@@ -182,4 +182,8 @@ fetch-tools start --port 8200
 - Android / iOS SDK 在 M3 交付。
 
 **仅限开发 / 测试环境使用，禁止接入生产流量。**
+
+## 开源协议
+
+[MIT](./LICENSE)
 *仅限开发 / 测试环境使用，禁止接入生产流量。**

@@ -1,6 +1,7 @@
 {
   "name": "@fetch-tools/fetchproxy-plugin-vite",
-  "version": "0.2.0",
+  "version": "0.2.1",
+  "license": "MIT",
   "description": "FetchTools Vite 插件：dev 模式自动注入 Web SDK 并打开悬浮球，生产构建零残留",
   "keywords": ["fetch-tools", "fetchproxy", "抓包", "vite", "vite-plugin", "vitejs", "debug"],
   "homepage": "https://github.com/gagaprince/fetchproxy#readme",
@@ -14,7 +15,7 @@
   "main": "./dist/index.js",
   "exports": { ".": "./dist/index.js" },
   "dependencies": {
-    "@fetch-tools/fetchproxy-sdk-web": "^0.2.0"
+    "@fetch-tools/fetchproxy-sdk-web": "^0.2.1"
   },
   "peerDependencies": { "vite": ">=5" },
   "files": ["dist"],

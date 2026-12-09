@@ -1,6 +1,7 @@
 {
   "name": "fetch-tools-monorepo",
-  "version": "0.2.0",
+  "version": "0.2.1",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "engines": { "node": ">=14.17.0" },

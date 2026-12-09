@@ -1,6 +1,7 @@
 {
   "name": "@fetch-tools/fetchproxy-sdk-taro",
-  "version": "0.2.0",
+  "version": "0.2.1",
+  "license": "MIT",
   "description": "FetchTools Taro SDK：拦截 Taro.request，支持 Taro 多端工程的抓包接入",
   "keywords": ["fetch-tools", "fetchproxy", "抓包", "taro", "tarojs", "小程序", "interceptor"],
   "homepage": "https://github.com/gagaprince/fetchproxy#readme",
@@ -16,8 +17,8 @@
     ".": "./dist/index.js"
   },
   "dependencies": {
-    "@fetch-tools/fetchproxy-core": "^0.2.0",
-    "@fetch-tools/fetchproxy-shared": "^0.2.0"
+    "@fetch-tools/fetchproxy-core": "^0.2.1",
+    "@fetch-tools/fetchproxy-shared": "^0.2.1"
   },
   "files": ["dist"],
   "publishConfig": { "access": "public" }

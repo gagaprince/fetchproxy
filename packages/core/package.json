@@ -1,6 +1,7 @@
 {
   "name": "@fetch-tools/fetchproxy-core",
-  "version": "0.2.0",
+  "version": "0.2.1",
+  "license": "MIT",
   "description": "FetchTools 统一拦截层：设备注册、心跳、信封构造与失败兜底，各端 SDK 共用",
   "keywords": ["fetch-tools", "fetchproxy", "抓包", "interceptor", "sdk", "core", "debug"],
   "homepage": "https://github.com/gagaprince/fetchproxy#readme",
@@ -16,7 +17,7 @@
     ".": "./dist/index.js"
   },
   "dependencies": {
-    "@fetch-tools/fetchproxy-shared": "^0.2.0"
+    "@fetch-tools/fetchproxy-shared": "^0.2.1"
   },
   "files": ["dist"],
   "publishConfig": { "access": "public" }
