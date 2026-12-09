@@ -35,6 +35,7 @@ description: 发布本仓库 @fetch-tools monorepo 的 npm 包（预检、打包
 ## 工作约束
 
 - 发布顺序由 `scripts/publish/publish.mjs` 按内部依赖拓扑自动计算（被依赖者先发），不要人为改顺序。
+- 发布脚本会先自动执行 `scripts/build.mjs`（esbuild → 各包 `dist/`，语法基线 ES2017）；tarball 只含 `dist`，改了 `src` 后无需手工构建但要跑 `npm run smoke`（含 dist 端到端用例）。
 - 预检有 error 时必须先修复再发布；warning 需向用户说明后由用户决定是否继续。
 - 同一个版本号不能二次发布（`EPUBLISHCONFLICT`/403），修复内容后先走 `release:version` 升版。
 - 升版脚本只改 `packages/*` 与根 `package.json`；改完必须 `npm install` 刷新 lockfile、`npm run smoke` 回归，再提交。

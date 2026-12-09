@@ -55,7 +55,7 @@ export async function runPreflight({ deployMode = false } = {}) {
     }
     for (const target of collectEntryTargets(pkg)) {
       if (!existsSync(join(dir, target))) {
-        findings.errors.push(`${label} 入口文件不存在：${target}`);
+        findings.errors.push(`${label} 入口文件不存在：${target}（先在仓库根目录执行 npm run build 生成 dist）`);
       }
     }
     if (pkg.name === `${SCOPE}/fetchproxy-server` && !existsSync(join(dir, 'public'))) {

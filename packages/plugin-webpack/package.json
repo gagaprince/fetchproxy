@@ -1,16 +1,16 @@
 {
   "name": "@fetch-tools/fetchproxy-plugin-webpack",
-  "version": "0.2.0-beta.0",
-  "main": "./src/index.cjs",
+  "version": "0.2.0-beta.1",
+  "main": "./dist/index.cjs",
   "exports": {
-    ".": "./src/index.cjs"
+    ".": "./dist/index.cjs"
   },
   "dependencies": {
-    "@fetch-tools/fetchproxy-sdk-web": "^0.2.0-beta.0"
+    "@fetch-tools/fetchproxy-sdk-web": "^0.2.0-beta.1"
   },
   "peerDependencies": {
     "webpack": ">=5"
   },
-  "files": ["src"],
+  "files": ["dist"],
   "publishConfig": { "access": "public" }
 }

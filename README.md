@@ -50,6 +50,7 @@ docs/                技术设计文档 01~05、使用文档 06、发布手册 0
 
 ```bash
 npm install
+# npm install 会自动构建 dist；手工重建执行 npm run build（产物语法基线 ES2017，不含 ?? / ?. 等新语法）
 npm start -- --port 8200
 # 等价于 node packages/server/bin/fetch-tools.js start --port 8200
 ```

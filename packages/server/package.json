@@ -1,9 +1,9 @@
 {
   "name": "@fetch-tools/fetchproxy-server",
-  "version": "0.2.0-beta.0",
+  "version": "0.2.0-beta.1",
   "type": "module",
   "description": "应用层抓包调试平台：设备注册、请求透传、Mock 管理、会话看板",
-  "main": "./src/server.js",
+  "main": "./dist/server.js",
   "bin": {
     "fetch-tools": "./bin/fetch-tools.js"
   },
@@ -12,7 +12,7 @@
   },
   "engines": { "node": ">=14.17.0" },
   "dependencies": {
-    "@fetch-tools/fetchproxy-shared": "^0.2.0-beta.0",
+    "@fetch-tools/fetchproxy-shared": "^0.2.0-beta.1",
     "@fastify/cors": "^9.0.1",
     "@fastify/static": "^7.0.4",
     "fastify": "^4.28.1",
@@ -22,6 +22,6 @@
   "optionalDependencies": {
     "better-sqlite3": "^9.6.0"
   },
-  "files": ["src", "bin", "public"],
+  "files": ["dist", "bin", "public"],
   "publishConfig": { "access": "public" }
 }

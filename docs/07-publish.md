@@ -68,6 +68,7 @@ npm whoami --registry=https://registry.npmjs.org/
 | `npm run release -- --filter=<包名>` | 只发布单个包，用于失败后续发 | 是 |
 | `npm run release:version -- 0.1.1` | 9 个包统一升版，并同步内部 `^` 依赖范围 | 否 |
 | `npm run release -- --yes --tag=beta` | 发布预发布版本，只挂 `beta` dist-tag，不影响 `latest` | 是 |
+| `npm run build` | esbuild 把各包 `src/` 转译到 `dist/`（客户端包 es2017、server 同语法基线），`release:dry`/`release` 会自动先构建 | 否 |
 
 发布顺序由脚本根据包间依赖自动拓扑排序（被依赖者先发；当前结果为 `shared → core → server → 四个 SDK → 两个插件`，server 因仅依赖 shared 会提前），无需人工记忆。
 
@@ -92,6 +93,8 @@ npm run release
 ```
 
 发布成功后脚本会逐个回查 registry 并打印每个包的 npmjs 链接。
+
+发布产物说明：npm 包只发布 `dist/`（server 额外含 `bin`、`public`），不发布 `src/`；`dist` 语法基线为 ES2017，已转译掉 `??`、`?.`、数字分隔符等 ES2020+ 语法，保证老版本构建工具与小程序开发者工具可直接解析。
 
 ## 5. 预检覆盖项
 

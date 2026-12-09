@@ -283,10 +283,10 @@ fetch-tools qrcode
 
 ```
 fetch-tools/
-├── bin/fetch-tools.js
-├── dist/（或直接发布 ESM src）
-├── public/          # 看板与注册页
-└── package.json     # bin: fetch-tools；engines node>=14.17.0；better-sqlite3 在 optionalDependencies
+├── bin/fetch-tools.js   # 引用 dist/cli.js
+├── dist/                # esbuild 构建产物（语法基线 ES2017，node14 可直接运行），npm 包只发布 dist
+├── public/              # 看板与注册页
+└── package.json         # bin: fetch-tools；engines node>=14.17.0；better-sqlite3 在 optionalDependencies
 ```
 
 发版走仓库内 `scripts/publish` 工具链（见 `docs/07-publish.md`）；`shared` 协议包版本与 Proto 版本对应。

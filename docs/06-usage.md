@@ -21,8 +21,11 @@
 ```bash
 cd fetch-tools   # 即仓库根目录，按你本地克隆的目录名为准
 npm install        # 首次运行需要；如遇全局 npm 缓存权限问题，加 --cache ./.npm-cache
+                   # install 会自动执行 prepare 构建各包 dist；手工重建跑 npm run build
 npm start -- --port 8200
 ```
+
+> 发布到 npm 的包只包含 esbuild 构建后的 `dist/`，语法基线为 ES2017（`??`、`?.`、数字分隔符等 ES2020+ 语法已全部转译），老版本构建工具（webpack4/acorn）与小程序开发者工具可直接解析；仓库 `src/` 是开发源码，不随包发布。
 
 启动成功后终端会打印：
 

@@ -4,6 +4,7 @@ import { createInterface } from 'node:readline/promises';
 import {
   NPMRC_PATH,
   REGISTRY,
+  REPO_ROOT,
   fetchRegistryInfo,
   formatFindings,
   loadPublishablePackages,
@@ -12,6 +13,7 @@ import {
   withCache,
 } from './lib.mjs';
 import { runPreflight } from './preflight.mjs';
+import { join } from 'node:path';
 
 function parseArgs(argv) {
   const flags = { dryRun: false, yes: false, otp: null, filter: null, tag: null };
@@ -40,6 +42,11 @@ async function confirm(packages) {
 }
 
 const flags = parseArgs(process.argv);
+console.log('先执行统一构建（esbuild 降级到 es2017 / node14）...');
+if (!runInherit(process.execPath, [join(REPO_ROOT, 'scripts', 'build.mjs')], REPO_ROOT)) {
+  console.error('构建失败，已中止发布');
+  process.exit(1);
+}
 const findings = await runPreflight({ deployMode: !flags.dryRun });
 console.log(formatFindings(findings));
 console.log('');

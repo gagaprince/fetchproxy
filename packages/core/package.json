@@ -1,14 +1,14 @@
 {
   "name": "@fetch-tools/fetchproxy-core",
-  "version": "0.2.0-beta.0",
+  "version": "0.2.0-beta.1",
   "type": "module",
-  "main": "./src/index.js",
+  "main": "./dist/index.js",
   "exports": {
-    ".": "./src/index.js"
+    ".": "./dist/index.js"
   },
   "dependencies": {
-    "@fetch-tools/fetchproxy-shared": "^0.2.0-beta.0"
+    "@fetch-tools/fetchproxy-shared": "^0.2.0-beta.1"
   },
-  "files": ["src"],
+  "files": ["dist"],
   "publishConfig": { "access": "public" }
 }

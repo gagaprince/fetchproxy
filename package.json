@@ -1,6 +1,6 @@
 {
   "name": "fetch-tools-monorepo",
-  "version": "0.2.0-beta.0",
+  "version": "0.2.0-beta.1",
   "private": true,
   "type": "module",
   "engines": { "node": ">=14.17.0" },
@@ -10,10 +10,15 @@
   ],
   "scripts": {
     "start": "node packages/server/bin/fetch-tools.js start",
-    "smoke": "node scripts/smoke.mjs && node scripts/smoke-sdk.mjs",
+    "build": "node scripts/build.mjs",
+    "prepare": "npm run build",
+    "smoke": "node scripts/smoke.mjs && node scripts/smoke-sdk.mjs && npm run build && node scripts/dist-smoke.mjs",
     "release:check": "node scripts/publish/preflight.mjs",
     "release:dry": "node scripts/publish/publish.mjs --dry-run --yes",
     "release": "node scripts/publish/publish.mjs",
     "release:version": "node scripts/publish/version.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
   }
 }
