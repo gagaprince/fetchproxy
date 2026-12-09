@@ -67,6 +67,7 @@ npm whoami --registry=https://registry.npmjs.org/
 | `npm run release -- --otp=123456` | Publish 类型 Token 带 2FA 验证码 | 是 |
 | `npm run release -- --filter=<包名>` | 只发布单个包，用于失败后续发 | 是 |
 | `npm run release:version -- 0.1.1` | 9 个包统一升版，并同步内部 `^` 依赖范围 | 否 |
+| `npm run release -- --yes --tag=beta` | 发布预发布版本，只挂 `beta` dist-tag，不影响 `latest` | 是 |
 
 发布顺序由脚本根据包间依赖自动拓扑排序（被依赖者先发；当前结果为 `shared → core → server → 四个 SDK → 两个插件`，server 因仅依赖 shared 会提前），无需人工记忆。
 
@@ -101,6 +102,28 @@ npm run release
 - 真实发布模式下校验 Token、登录账号、registry 中版本是否已被占用。
 
 ## 6. 发布后如何使用
+
+### 5.1 预发布（beta / stage）流程
+
+正式版之前先发 beta 包验证，预发布版本不会成为 `latest`，普通 `npm install` 拉不到，只有显式指定版本或 dist-tag 才会安装：
+
+```bash
+# 1. 统一升到预发布版本号（semver 预发布标识）
+npm run release:version -- 0.2.0-beta.0
+npm install
+npm run smoke
+
+# 2. 演练后带 beta tag 发布
+npm run release:dry
+npm run release -- --yes --tag=beta
+
+# 3. 验证方安装方式（任选其一）
+npm view @fetch-tools/fetchproxy-server dist-tags
+npm install @fetch-tools/fetchproxy-server@beta
+npx @fetch-tools/fetchproxy-server@beta start --port 8200
+```
+
+验证通过后发正式版：`npm run release:version -- 0.2.0` → `npm install` → `npm run smoke` → `npm run release`（默认挂 `latest`）。同一版本号发布过 beta 后仍可发布同号正式版，二者 dist-tag 不同、内容按发布时的 tarball 为准，建议正式版使用新补丁号避免混淆。
 
 平台服务端：
 

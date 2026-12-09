@@ -39,12 +39,14 @@ packages/
 └── plugin-webpack/  Webpack 5 插件，开发模式自动注入 Web SDK（@fetch-tools/fetchproxy-plugin-webpack）
 examples/web-demo/   前端接入示例
 scripts/             服务端与 SDK 两套冒烟测试（npm run smoke）
-docs/                技术设计文档 01~05 + 使用文档 06
+docs/                技术设计文档 01~05、使用文档 06、发布手册 07
 ```
 
 ## 快速开始
 
 ### 1. 安装与启动平台
+
+要求 Node.js >= 14.17.0（推荐 18 / 20 / 22 LTS）。
 
 ```bash
 npm install
@@ -109,7 +111,8 @@ npm run smoke
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| ANY | `/capture/v1/relay` | SDK 信封转发入口 |
+| ANY | `/proxy/*` | SDK 信封转发入口（通配路径，含目标 host 与原始 path） |
+| ANY | `/capture/v1/relay` | 历史转发入口，兼容旧版 SDK |
 | POST | `/api/devices/register` | 设备注册（带注册码 active，不带 pending） |
 | POST | `/api/devices/heartbeat` | 心跳与配置下发 |
 | GET/POST | `/api/devices/register-code` | 查看 / 重新生成长期注册码 |

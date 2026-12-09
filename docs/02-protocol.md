@@ -16,7 +16,7 @@
 | 项 | 值 |
 | --- | --- |
 | 设备注册 | `POST /api/devices/register`、`POST /api/devices/heartbeat` |
-| 转发入口 | `http://<platform-host>:8200/capture/v1/relay` |
+| 转发入口 | `http://<platform-host>:8200/proxy/<目标host><原path>?<原query>`（通配路由；旧路径 `/capture/v1/relay` 服务端持续兼容） |
 | 注册落地页 | `GET /register?code=<注册码>`（平台托管 H5 页，二维码指向此 URL） |
 | 协议版本头 | `X-Fp-Version: 1` |
 | 字符编码 | 信封 base64url（无填充）；业务体保持原始字节，不做编码转换 |
@@ -106,6 +106,21 @@ http://192.168.1.20:8200/register?code=rc_8f3a217e9c4d
 卸载重装 / 清缓存丢失身份即按新设备重新注册，平台不做合并，靠看板批量删除 / 一键清空清理。
 
 ## 4. 转发请求协议
+
+### 4.0 请求路径（通配 path）
+
+SDK 不把所有请求打到同一个固定路径，而是按真实目标拼接通配路径，方便在端上 Network 面板直接分辨接口：
+
+```
+http://<platform-host>:8200/proxy/<目标 host（含端口）><原始 path><原始 query>
+```
+
+示例：业务请求 `POST https://api.example.com/v1/orders?from=h5`，SDK 实际发往
+`POST http://192.168.1.20:8200/proxy/api.example.com/v1/orders?from=h5`。
+
+- 路径仅用于可读性，真实目标 URL 仍以信封（4.2）中的 `url` 字段为唯一准绳；
+- 路径中的非 ASCII 字符按 UTF-8 百分号编码，已编码字符不做二次编码；
+- 平台对 `/proxy/*` 与历史固定入口 `/capture/v1/relay` 注册同一处理函数，旧版本 SDK 不受影响。
 
 ### 4.1 信封请求 HTTP 头
 
@@ -250,7 +265,7 @@ Content-Type: application/json
 SDK 发往平台：
 
 ```http
-POST http://192.168.1.20:8200/capture/v1/relay HTTP/1.1
+POST http://192.168.1.20:8200/proxy/api.example.com/v1/orders?from=h5 HTTP/1.1
 X-Fp-Version: 1
 X-Fp-Device-Id: dev_2f9c01
 X-Fp-Device-Token: dtk_7a6b5c4d3e2f1009

@@ -82,12 +82,16 @@ export function topoSort(packages) {
 export function rangeIncludes(range, version) {
   const clean = range.trim();
   if (clean === version || clean === `>=${version}`) return true;
-  const match = clean.match(/^([~^])(\d+)\.(\d+)\.(\d+)(?:-[\w.-]+)?$/);
+  const match = clean.match(/^([~^])(\d+)\.(\d+)\.(\d+)(?:-([\w.-]+))?$/);
   if (!match) return null;
-  const [, op, major, minor, patch] = match;
+  const [, op, major, minor, patch, rangePrerelease] = match;
   const [base, prerelease] = version.split('-');
   const [vMajor, vMinor, vPatch] = base.split('.').map(Number);
-  if (prerelease) return false;
+  if (prerelease) {
+    // 预发布版本只被锚点完全相同的预发布范围覆盖，如 ^0.2.0-beta.0 覆盖 0.2.0-beta.0
+    return Boolean(rangePrerelease) && `${major}.${minor}.${patch}-${rangePrerelease}` === version;
+  }
+  // 稳定版本可以被同 base 的预发布范围覆盖（npm 语义：^0.2.0-beta.0 允许 0.2.0 正式版）
   if (vMajor !== Number(major)) return false;
   if (op === '^') {
     if (major === '0') return vMinor === Number(minor) && vPatch >= Number(patch);

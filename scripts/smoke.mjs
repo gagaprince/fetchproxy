@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { createServer } from '../packages/server/src/server.js';
-import { encodeEnvelope, uuid, HEADERS, PATHS } from '../packages/shared/src/index.js';
+import { encodeEnvelope, uuid, HEADERS, PATHS, buildRelayPath } from '../packages/shared/src/index.js';
 
 const PORT = 8321;
 const TARGET_PORT = 9191;
@@ -96,6 +96,11 @@ await json(`${BASE}/api/devices/${deviceId}`, { method: 'PATCH', body: { status:
 const ok = await fetch(`${BASE}${PATHS.relay}`, { method: 'GET', headers: relayHeaders(manual.data, envelope1) });
 const payload = await ok.json();
 check('active 设备透传真实响应', ok.status === 200 && payload.from === 'real-target');
+const proxyPath = buildRelayPath(envelope1.url);
+check('新通配路径形如 /proxy/<host><path>', proxyPath === `/proxy/127.0.0.1:${TARGET_PORT}/api/local`);
+const viaProxy = await fetch(`${BASE}${proxyPath}`, { method: 'GET', headers: relayHeaders(manual.data, envelope1) });
+const proxyPayload = await viaProxy.json();
+check('/proxy 通配路径同样透传真实响应', viaProxy.status === 200 && proxyPayload.from === 'real-target');
 check('响应带 request id', ok.headers.get(HEADERS.requestId) === envelope1.rid);
 check('转发响应强制 no-store 且不带缓存校验头',
   ok.headers.get('cache-control') === 'no-store'

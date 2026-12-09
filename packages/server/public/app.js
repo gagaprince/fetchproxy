@@ -58,6 +58,101 @@ function prettyJson(text) {
   }
 }
 
+function splitUrl(url) {
+  try {
+    const parsed = new URL(url);
+    return { host: parsed.host, path: `${parsed.pathname}${parsed.search}` };
+  } catch {
+    return { host: '', path: String(url ?? '') };
+  }
+}
+
+const copyStore = new Map();
+let copySeq = 0;
+function registerCopy(text) {
+  const key = `copy-${++copySeq}`;
+  copyStore.set(key, String(text ?? ''));
+  return key;
+}
+
+function renderPrimitive(value) {
+  if (value === null) return '<span class="json-null">null</span>';
+  if (typeof value === 'string') return `<span class="json-string">"${escapeHtml(value)}"</span>`;
+  if (typeof value === 'number') return `<span class="json-number">${value}</span>`;
+  if (typeof value === 'boolean') return `<span class="json-boolean">${value}</span>`;
+  return escapeHtml(String(value));
+}
+
+function renderJsonTree(value) {
+  let nodeSeq = 0;
+  const walk = (val, keyText, depth) => {
+    const keyPrefix = keyText === '' ? '' : `<span class="json-key">"${escapeHtml(keyText)}"</span>: `;
+    if (val === null || typeof val !== 'object') {
+      return `<div class="json-node json-leaf">${keyPrefix}${renderPrimitive(val)}</div>`;
+    }
+    const isArray = Array.isArray(val);
+    const entries = isArray ? val.map((item, index) => [index, item]) : Object.entries(val);
+    const [open, close] = isArray ? ['[', ']'] : ['{', '}'];
+    const collapsed = depth >= 2;
+    const summary = entries.length ? `${entries.length} ${isArray ? '项' : '个字段'}` : '';
+    return `<div class="json-node ${collapsed ? 'collapsed' : ''}">
+      <span class="json-toggle" data-jtoggle>${collapsed ? '▸' : '▾'}</span>${keyPrefix}
+      <span class="json-brace">${open}</span><span class="json-count">${summary}</span><span class="json-ellipsis">...</span><span class="json-brace json-end">${close}</span>
+      <div class="json-children">${entries.map(([key, item]) => walk(item, String(key), depth + 1)).join('')}</div>
+    </div>`;
+  };
+  return `<div class="json-tree">${walk(value, '', 0)}</div>`;
+}
+
+let treeSeq = 0;
+function wrappedJsonTree(value) {
+  const rootId = `json-root-${++treeSeq}`;
+  return { html: `<div id="${rootId}">${renderJsonTree(value)}</div>`, rootId };
+}
+
+function tryParseJson(text) {
+  if (!text) return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+// 详情分区：统一加复制按钮，JSON 内容额外提供折叠树与展开/收起
+function detailSection(title, bodyHtml, rawText, { jsonRootId = null } = {}) {
+  const copyKey = rawText === undefined || rawText === null ? null : registerCopy(rawText);
+  return `<div class="detail-section">
+    <div class="section-head">
+      <h4>${title}</h4>
+      <div class="actions">
+        ${jsonRootId ? `<button class="btn small" data-tree-expand="${jsonRootId}">展开全部</button>
+          <button class="btn small" data-tree-collapse="${jsonRootId}">收起全部</button>` : ''}
+        ${copyKey ? `<button class="btn small" data-copy="${copyKey}">复制</button>` : ''}
+      </div>
+    </div>${bodyHtml}
+  </div>`;
+}
+
+function renderJsonOrTextBlock(body) {
+  if (!body || body.type === 'none') return { html: '<em style="color:#64748b">无 body</em>' };
+  if (body.base64 !== undefined) {
+    const preview = body.base64.slice(0, 2000);
+    return {
+      html: `<pre>${escapeHtml(preview)}${body.base64.length > 2000 ? '\n...(截断)' : ''}</pre>`,
+      raw: body.base64,
+    };
+  }
+  const text = body.text ?? '';
+  const parsed = tryParseJson(text);
+  const suffix = body.truncated ? '\n（已截断）' : '';
+  if (parsed !== null) {
+    const wrapped = wrappedJsonTree(parsed);
+    return { html: wrapped.html, raw: `${prettyJson(text)}${suffix}`, jsonRootId: wrapped.rootId };
+  }
+  return { html: `<pre>${escapeHtml(text)}${escapeHtml(suffix)}</pre>`, raw: `${text}${suffix}` };
+}
+
 function formatBytes(bytes) {
   if (!bytes) return '0 B';
   const units = ['B', 'KB', 'MB'];
@@ -199,6 +294,41 @@ document.addEventListener('click', async (event) => {
   }
 });
 
+document.addEventListener('click', async (event) => {
+  const copyButton = event.target.closest('[data-copy]');
+  if (copyButton) {
+    await copyText(copyStore.get(copyButton.dataset.copy) ?? '');
+    const original = copyButton.textContent;
+    copyButton.textContent = '已复制 ✓';
+    setTimeout(() => { copyButton.textContent = original; }, 1200);
+    return;
+  }
+  const toggle = event.target.closest('[data-jtoggle]');
+  if (toggle) {
+    const node = toggle.closest('.json-node');
+    const collapsed = node.classList.toggle('collapsed');
+    toggle.textContent = collapsed ? '▸' : '▾';
+    return;
+  }
+  const expandButton = event.target.closest('[data-tree-expand]');
+  if (expandButton) {
+    $$(`#${expandButton.dataset.treeExpand} .json-node`).forEach((node) => {
+      node.classList.remove('collapsed');
+      const arrow = node.querySelector(':scope > .json-toggle');
+      if (arrow) arrow.textContent = '▾';
+    });
+    return;
+  }
+  const collapseButton = event.target.closest('[data-tree-collapse]');
+  if (collapseButton) {
+    $$(`#${collapseButton.dataset.treeCollapse} .json-node`).forEach((node) => {
+      node.classList.add('collapsed');
+      const arrow = node.querySelector(':scope > .json-toggle');
+      if (arrow) arrow.textContent = '▸';
+    });
+  }
+});
+
 $('#device-check-all').addEventListener('change', (event) => {
   $$('.device-check').forEach((box) => { box.checked = event.target.checked; });
 });
@@ -325,19 +455,21 @@ async function loadSessions() {
     const statusClass = pending ? 'status-pending' : session.status === null ? 'status-error' : `status-${String(session.status)[0]}`;
     const statusText = pending ? '…' : session.status ?? session.errorCode ?? 'ERR';
     const selected = session.id === state.selectedId ? 'row-selected' : '';
+    const { host, path: pathPart } = splitUrl(session.url);
     return `
     <tr class="session-row ${selected}" data-session="${session.id}">
       <td>${fmtTime(session.createdAt)}</td>
       <td>${escapeHtml(session.deviceName ?? session.deviceId)}</td>
       <td><span class="method ${session.method}">${session.method}</span></td>
       <td class="${statusClass}" title="${pending ? '请求进行中' : ''}">${statusText}</td>
-      <td title="${escapeHtml(session.url)}">${session.mocked ? '<span class="badge mock">MOCK</span> ' : ''}${escapeHtml(session.url)}</td>
+      <td class="cell-ellipsis col-host" title="${escapeHtml(host)}">${escapeHtml(host)}</td>
+      <td class="cell-ellipsis col-path" title="${escapeHtml(pathPart)}">${session.mocked ? '<span class="badge mock">MOCK</span> ' : ''}${escapeHtml(pathPart)}</td>
       <td>${session.timing.durationMs}ms</td>
       <td>${session.mocked && session.mockRuleId
         ? `<button class="btn small warn" data-stop-mock="${session.mockRuleId}" data-session-id="${session.id}">停止 Mock</button>`
         : ''}</td>
     </tr>`;
-  }).join('') || '<tr><td colspan="7" style="color:#64748b">暂无会话</td></tr>';
+  }).join('') || '<tr><td colspan="8" style="color:#64748b">暂无会话</td></tr>';
   if (state.selectedId) {
     const fresh = list.find((session) => session.id === state.selectedId);
     if (fresh && fresh.updatedAt !== state.currentDetail?.updatedAt) {
@@ -378,21 +510,14 @@ function toCurl(session) {
   return parts.join(' \\\n');
 }
 
-function renderBodyBlock(body) {
-  if (!body || body.type === 'none') return '<em style="color:#64748b">无 body</em>';
-  if (body.text !== undefined) {
-    return `<pre>${escapeHtml(prettyJson(body.text))}${body.truncated ? '\n（已截断）' : ''}</pre>`;
-  }
-  if (body.base64) {
-    return `<pre>${escapeHtml(body.base64.slice(0, 2000))}${body.base64.length > 2000 ? '\n...(截断)' : ''}</pre>`;
-  }
-  return '<em style="color:#64748b">无 body</em>';
-}
-
 function renderDetail(session) {
   const paneHidden = (name) => (state.detailTab === name ? '' : 'hidden');
   const queryRows = Object.entries(session.query ?? {}).map(([key, value]) =>
     `<tr><td>${escapeHtml(key)}</td><td>${escapeHtml(Array.isArray(value) ? value.join(', ') : value)}</td></tr>`).join('');
+  const requestBodyBlock = renderJsonOrTextBlock(session.requestBody);
+  const responseBodyBlock = renderJsonOrTextBlock(session.responseBody);
+  const requestHeadersTree = wrappedJsonTree(session.requestHeaders ?? {});
+  const responseHeadersTree = wrappedJsonTree(session.responseHeaders ?? {});
   $('#session-detail').innerHTML = `
     <div class="detail-head">
       <div><span class="method ${session.method}">${session.method}</span>
@@ -409,19 +534,28 @@ function renderDetail(session) {
     </div>
     <div class="dtab-pane ${paneHidden('request')}" id="dtab-request">
       <div class="detail-section">
-        <h4>请求链接</h4><pre>${escapeHtml(session.url)}</pre>
-        <div class="actions"><button class="btn" id="btn-copy-curl">复制 cURL</button></div>
+        <div class="section-head">
+          <h4>请求链接</h4>
+          <div class="actions">
+            <button class="btn small" data-copy="${registerCopy(session.url)}">复制 URL</button>
+            <button class="btn small" id="btn-copy-curl">复制 cURL</button>
+          </div>
+        </div>
+        <pre>${escapeHtml(session.url)}</pre>
       </div>
-      <div class="detail-section"><h4>Query 参数</h4>
-        <table class="data-table">${queryRows || '<tr><td style="color:#64748b">无 query 参数</td></tr>'}</table>
-      </div>
-      <div class="detail-section"><h4>请求头</h4><pre>${escapeHtml(JSON.stringify(session.requestHeaders ?? {}, null, 2))}</pre></div>
-      <div class="detail-section"><h4>请求体（${session.requestBody?.type ?? 'none'}${session.requestBody?.truncated ? '，已截断' : ''}）</h4>${renderBodyBlock(session.requestBody)}</div>
+      ${detailSection('Query 参数',
+        `<table class="data-table">${queryRows || '<tr><td style="color:#64748b">无 query 参数</td></tr>'}</table>`,
+        JSON.stringify(session.query ?? {}, null, 2))}
+      ${detailSection('请求头', requestHeadersTree.html, JSON.stringify(session.requestHeaders ?? {}, null, 2), { jsonRootId: requestHeadersTree.rootId })}
+      ${detailSection(`请求体（${session.requestBody?.type ?? 'none'}${session.requestBody?.truncated ? '，已截断' : ''}）`,
+        requestBodyBlock.html, requestBodyBlock.raw, { jsonRootId: requestBodyBlock.jsonRootId })}
     </div>
     <div class="dtab-pane ${paneHidden('response')}" id="dtab-response">
-      <div class="detail-section"><h4>响应码</h4><pre>${session.status ?? '-'} ${escapeHtml(session.errorMessage ?? '')}</pre></div>
-      <div class="detail-section"><h4>响应头</h4><pre>${escapeHtml(JSON.stringify(session.responseHeaders ?? {}, null, 2))}</pre></div>
-      <div class="detail-section"><h4>响应体（${session.responseBody?.type ?? 'none'}${session.responseBody?.truncated ? '，已截断' : ''}）</h4>${renderBodyBlock(session.responseBody)}</div>
+      ${detailSection('响应码', `<pre>${escapeHtml(String(session.status ?? '-'))} ${escapeHtml(session.errorMessage ?? '')}</pre>`,
+        `${session.status ?? '-'} ${session.errorMessage ?? ''}`.trim())}
+      ${detailSection('响应头', responseHeadersTree.html, JSON.stringify(session.responseHeaders ?? {}, null, 2), { jsonRootId: responseHeadersTree.rootId })}
+      ${detailSection(`响应体（${session.responseBody?.type ?? 'none'}${session.responseBody?.truncated ? '，已截断' : ''}）`,
+        responseBodyBlock.html, responseBodyBlock.raw, { jsonRootId: responseBodyBlock.jsonRootId })}
     </div>
     <div class="dtab-pane ${paneHidden('mock')}" id="dtab-mock">
       <div class="actions between">

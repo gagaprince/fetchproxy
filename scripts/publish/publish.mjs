@@ -14,12 +14,13 @@ import {
 import { runPreflight } from './preflight.mjs';
 
 function parseArgs(argv) {
-  const flags = { dryRun: false, yes: false, otp: null, filter: null };
+  const flags = { dryRun: false, yes: false, otp: null, filter: null, tag: null };
   for (const arg of argv.slice(2)) {
     if (arg === '--dry-run') flags.dryRun = true;
     else if (arg === '--yes') flags.yes = true;
     else if (arg.startsWith('--otp=')) flags.otp = arg.slice('--otp='.length);
     else if (arg.startsWith('--filter=')) flags.filter = arg.slice('--filter='.length);
+    else if (arg.startsWith('--tag=')) flags.tag = arg.slice('--tag='.length);
     else {
       console.error(`未知参数：${arg}`);
       process.exit(1);
@@ -69,6 +70,7 @@ for (const { dir, pkg } of ordered) {
   const args = ['publish', '--access', 'public', `--registry=${REGISTRY}`];
   if (flags.dryRun) args.push('--dry-run');
   if (flags.otp) args.push(`--otp=${flags.otp}`);
+  if (flags.tag) args.push(`--tag=${flags.tag}`);
   if (existsSync(NPMRC_PATH)) args.push(`--userconfig=${NPMRC_PATH}`);
   if (!runInherit('npm', withCache(args), dir)) {
     console.error(`发布中断：${pkg.name} 失败，后续包未发布。修复后可带 --filter=${pkg.name} 续发`);

@@ -11,7 +11,7 @@ npm 包 `@fetch-tools/fetchproxy-server`（安装后提供 `fetch-tools` CLI）�
 5. WebSocket 看板实时事件；
 6. 内置 Web 看板（注册中心 / 设备管理 / Mock 管理 / 实时会话）。
 
-运行基线：**Node.js ≥ 20 LTS**。
+运行基线：**Node.js ≥ 14.17.0**（推荐 18 / 20 / 22 LTS）。转发使用 `node:http`/`node:https` 内置模块实现，不依赖全局 `fetch`，并内置 gzip/deflate/br 透明解压与 5 跳重定向跟随。
 
 ## 2. 存储分层（已确认）
 
@@ -199,7 +199,8 @@ interface Session {
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| ANY | `/capture/v1/relay` | 转发入口 |
+| ANY | `/proxy/*` | 转发入口（通配路径，拼上目标 host 与原始 path，便于端上辨认） |
+| ANY | `/capture/v1/relay` | 历史固定转发入口，与 `/proxy/*` 同一处理函数，兼容旧 SDK |
 | GET | `/capture/version` | 协议与服务端版本 |
 | GET | `/capture/health` | 健康检查 |
 | GET | `/register` | 托管注册页 |
@@ -285,10 +286,10 @@ fetch-tools/
 ├── bin/fetch-tools.js
 ├── dist/（或直接发布 ESM src）
 ├── public/          # 看板与注册页
-└── package.json     # bin: fetch-tools；engines node>=20；better-sqlite3 在 optionalDependencies
+└── package.json     # bin: fetch-tools；engines node>=14.17.0；better-sqlite3 在 optionalDependencies
 ```
 
-发版走 Changesets；`shared` 协议包版本与 Proto 版本对应。
+发版走仓库内 `scripts/publish` 工具链（见 `docs/07-publish.md`）；`shared` 协议包版本与 Proto 版本对应。
 
 ## 11. 可靠性要点
 

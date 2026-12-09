@@ -21,10 +21,15 @@ import { createRelayHandler } from './relay.js';
 import { DEFAULT_CONFIG } from './config.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const serverPackage = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
+
+function cloneConfig(value) {
+  return JSON.parse(JSON.stringify(value));
+}
 
 export async function createServer(options = {}) {
   const config = {
-    ...structuredClone(DEFAULT_CONFIG),
+    ...cloneConfig(DEFAULT_CONFIG),
     ...options,
     session: { ...DEFAULT_CONFIG.session, ...(options.session ?? {}) },
     registration: { ...DEFAULT_CONFIG.registration, ...(options.registration ?? {}) },
@@ -67,11 +72,13 @@ export async function createServer(options = {}) {
   app.get(PATHS.version, async () => ({
     current: PROTO_VERSION,
     minSupported: PROTO_VERSION,
-    server: (await import('../package.json', { with: { type: 'json' } })).default.version,
+    server: serverPackage.version,
   }));
   app.get(PATHS.health, async () => ({ ok: true }));
 
+  // 新通配路径：/proxy/<host><path>?<query>，端上 network 可直接辨认目标接口
   app.all(PATHS.relay, createRelayHandler({ persistentStore, sessionStore, mockEngine, hub, config }));
+  app.all(`${PATHS.proxy}/*`, createRelayHandler({ persistentStore, sessionStore, mockEngine, hub, config }));
 
   app.get('/api/devices/register-code', async (_request, reply) => {
     const record = persistentStore.getRegisterCode();
@@ -302,7 +309,7 @@ export async function createServer(options = {}) {
     reply.type('text/html').send(fs.readFileSync(path.join(__dirname, '..', 'public', 'register.html')));
   });
   app.setNotFoundHandler((request, reply) => {
-    if (request.url.startsWith('/api/') || request.url.startsWith('/capture/') || request.url.startsWith('/ws')) {
+    if (request.url.startsWith('/api/') || request.url.startsWith('/capture/') || request.url.startsWith('/proxy/') || request.url.startsWith('/ws')) {
       return reply.code(404).send({ error: { code: 'NOT_FOUND', message: `${request.method} ${request.url} not found` } });
     }
     return reply.type('text/html').send(fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html')));

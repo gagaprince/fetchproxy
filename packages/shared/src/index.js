@@ -2,11 +2,24 @@ export const PROTO_VERSION = 1;
 
 export const PATHS = {
   relay: '/capture/v1/relay',
+  proxy: '/proxy',
   version: '/capture/version',
   health: '/capture/health',
   register: '/api/devices/register',
   heartbeat: '/api/devices/heartbeat',
 };
+
+// 把真实目标 URL 转成平台通配转发路径：/proxy/<host><path>?<query>
+// 不依赖全局 URL（小程序老运行时不一定有），入参必须是绝对 http(s) 地址
+export function buildRelayPath(targetUrl) {
+  const matched = /^[a-zA-Z][a-zA-Z\d+\-.]*:\/\/([^/]+)([^?#]*)(\?[^#]*)?/.exec(String(targetUrl));
+  if (!matched) return `${PATHS.proxy}/${encodeURIComponent(String(targetUrl))}`;
+  const host = matched[1];
+  const pathname = matched[2] || '/';
+  const search = matched[3] || '';
+  const safeTail = (pathname + search).replace(/[\u0080-\uFFFF ]+/g, (chunk) => encodeURIComponent(chunk));
+  return `${PATHS.proxy}/${host}${safeTail}`;
+}
 
 export const HEADERS = {
   version: 'x-fp-version',

@@ -20,4 +20,4 @@ const fp = createUniappProxy({
 fp.install();
 ```
 
-在 `main.js` 入口尽早调用 `install()`。完整接入步骤见仓库 `docs/06-usage.md`。
+在 `main.js` 入口尽早调用 `install()`。若工程内没有全局 `uni`（自定义运行时 / 测试环境），可 `import uni from '@dcloudio/uni-app'` 后通过配置项 `uni` 显式传入。完整接入步骤见仓库 `docs/06-usage.md`。

@@ -26,7 +26,7 @@ export const DEFAULT_CONFIG = {
 };
 
 export async function loadConfig(configPath) {
-  const base = structuredClone(DEFAULT_CONFIG);
+  const base = JSON.parse(JSON.stringify(DEFAULT_CONFIG));
   if (!configPath) return base;
   const absolute = path.resolve(configPath);
   if (!fs.existsSync(absolute)) {

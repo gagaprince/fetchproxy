@@ -59,7 +59,9 @@ pre { background: #0f172a; border: 1px solid #334155; border-radius: 8px; paddin
 .register-page { display: flex; justify-content: center; padding-top: 80px; }
 .register-card { max-width: 520px; }
 .hint { color: #94a3b8; font-size: 12px; line-height: 1.7; }
-.sessions td:nth-child(5) { max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sessions .col-host { width: 150px; max-width: 150px; }
+.sessions .col-path { width: 260px; max-width: 260px; }
+.sessions td.cell-ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* 会话左右分栏 */
 .session-layout { display: flex; gap: 16px; align-items: flex-start; }
@@ -79,3 +81,25 @@ pre { background: #0f172a; border: 1px solid #334155; border-radius: 8px; paddin
 .modal select, .modal input, .modal textarea {
   background: #0f172a; border: 1px solid #475569; color: #e2e8f0; border-radius: 6px; padding: 7px 10px; font-size: 12px; width: 100%;
 }
+
+/* 详情分区标题 + 复制按钮 */
+.section-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 8px; }
+.section-head h4 { margin: 0; color: #94a3b8; font-size: 12px; text-transform: uppercase; }
+.section-head .actions { margin-top: 0; }
+
+/* JSON 折叠树 */
+.json-tree { background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 12px; overflow: auto; max-height: 360px; font-family: ui-monospace, monospace; font-size: 12px; line-height: 1.7; }
+.json-node { position: relative; }
+.json-children { padding-left: 18px; }
+.json-node.collapsed > .json-children { display: none; }
+.json-toggle { cursor: pointer; color: #7dd3fc; display: inline-block; width: 14px; user-select: none; }
+.json-key { color: #93c5fd; }
+.json-string { color: #86efac; }
+.json-number { color: #fcd34d; }
+.json-boolean, .json-null { color: #f0abfc; }
+.json-brace { color: #94a3b8; }
+.json-count { color: #64748b; margin: 0 4px; font-size: 11px; }
+.json-ellipsis { color: #64748b; display: none; margin-left: 4px; }
+.json-node.collapsed > .json-ellipsis { display: inline; }
+.json-node.collapsed > .json-end { display: none; }
+.json-tree .json-leaf { white-space: pre-wrap; word-break: break-all; }

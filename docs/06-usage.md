@@ -8,7 +8,7 @@
 
 | 项 | 要求 |
 | --- | --- |
-| Node.js | ≥ 20 LTS（开发机实测 Node 22 可用） |
+| Node.js | ≥ 14.17.0（推荐 18 / 20 / 22 LTS，开发机实测 Node 22 可用） |
 | 网络 | 设备与运行平台的电脑在同一局域网（单机调试用 localhost 即可） |
 | 浏览器 | 任意现代浏览器（Chrome / Edge / Safari） |
 | 小程序 | 微信开发者工具 / HBuilderX / Taro 任意一套，开发版或模拟器调试 |
@@ -235,7 +235,9 @@ fp.install();
 npm i @fetch-tools/fetchproxy-sdk-weapp
 ```
 
-在小程序入口 `app.js` 尽早初始化（必须早于业务的 `wx.request` 调用）：
+在小程序入口 `app.js` 尽早初始化（必须早于业务的 `wx.request` 调用）。
+
+常规小程序工程里 `wx` 是全局对象，直接用即可：
 
 ```js
 import { createWeappProxy } from '@fetch-tools/fetchproxy-sdk-weapp';
@@ -256,6 +258,20 @@ App({
 });
 ```
 
+如果你的工程（TypeScript、独立分包、测试环境等）拿不到全局 `wx`，可以显式把 API 对象传进来，行为完全一致：
+
+```js
+import wx from 'weapp-api'; // 或你工程内对 wx 的封装/导入方式
+import { createWeappProxy } from '@fetch-tools/fetchproxy-sdk-weapp';
+
+const fp = createWeappProxy({
+  wx, // 显式传入，优先级高于全局 wx；需包含 request / getStorageSync / setStorageSync / removeStorageSync
+  platform: 'http://192.168.1.23:8200',
+  app: { name: 'my-weapp', platform: 'weapp', version: '1.0.0' },
+});
+fp.install();
+```
+
 接入注意：
 
 - 微信开发者工具：「详情 → 本地设置」勾选**不校验合法域名、TLS 版本以及 HTTPS 证书**，否则局域网 HTTP 地址会被拦截；
@@ -269,7 +285,9 @@ App({
 npm i @fetch-tools/fetchproxy-sdk-uniapp
 ```
 
-在 `main.js` 入口初始化，H5、微信小程序等各家小程序、App 端统一 hook `uni.request`：
+在 `main.js` 入口初始化，H5、微信小程序等各家小程序、App 端统一 hook `uni.request`。
+
+HBuilderX 工程里 `uni` 通常是全局对象，直接初始化：
 
 ```js
 import { createUniappProxy } from '@fetch-tools/fetchproxy-sdk-uniapp';
@@ -283,6 +301,41 @@ const fp = createUniappProxy({
 fp.install();
 ```
 
+Vue 3 + CLI / Vite 工程的 `main.js` 完整示例：
+
+```js
+import { createSSRApp } from 'vue';
+import App from './App.vue';
+import { createUniappProxy } from '@fetch-tools/fetchproxy-sdk-uniapp';
+
+// 必须在任何 uni.request 业务调用之前
+const fp = createUniappProxy({
+  platform: 'http://192.168.1.23:8200',
+  app: { name: 'my-uniapp', platform: 'uniapp' },
+});
+fp.install();
+
+export function createApp() {
+  const app = createSSRApp(App);
+  app.config.globalProperties.$fp = fp;
+  return { app };
+}
+```
+
+如果工程内没有全局 `uni`（例如单元测试、自定义运行时），显式传入 uni API 对象：
+
+```js
+import uni from '@dcloudio/uni-app'; // 按工程实际导入方式
+import { createUniappProxy } from '@fetch-tools/fetchproxy-sdk-uniapp';
+
+const fp = createUniappProxy({
+  uni, // 显式传入，优先级高于全局 uni；需包含 request 与 Storage 同步方法
+  platform: 'http://192.168.1.23:8200',
+  app: { name: 'my-uniapp', platform: 'uniapp' },
+});
+fp.install();
+```
+
 注意必须在任何 `uni.request` 调用之前执行；小程序产物同样需要在微信开发者工具勾选「不校验合法域名」。
 
 ### 4.6 Taro SDK
@@ -291,19 +344,63 @@ fp.install();
 npm i @fetch-tools/fetchproxy-sdk-taro
 ```
 
-在 Taro 应用入口（`app.ts` / `app.jsx`）初始化，hook Promise 风格的 `Taro.request`，同时兼容 `success/fail/complete` 回调写法：
+在 Taro 应用入口（`app.ts` / `app.jsx` / `app.vue`）初始化，hook Promise 风格的 `Taro.request`，同时兼容 `success/fail/complete` 回调写法。
+
+**重要：Taro 工程默认不存在全局 `Taro` 对象**，必须先 `import Taro from '@tarojs/taro'` 并通过配置项显式传入，否则 SDK 会抛出「当前环境不存在全局 Taro.request」。
+
+React 版入口 `app.tsx`：
 
 ```js
+import Taro from '@tarojs/taro';
+import { Component } from 'react';
 import { createTaroProxy } from '@fetch-tools/fetchproxy-sdk-taro';
 
 const fp = createTaroProxy({
+  Taro, // 显式传入 Taro API（必填，工程内没有全局 Taro）
+  platform: 'http://192.168.1.23:8200',
+  app: { name: 'my-taro', platform: 'taro', version: '1.0.0' },
+  // registerCode: 'rc_xxxx',
+  include: ['**/api/**'],
+});
+fp.install(); // 替换 Taro.request，配置了 platform 时自动注册
+
+export default class App extends Component {
+  componentDidMount() {
+    // 也可稍后手动注册：fp.connect('http://192.168.1.23:8200', 'rc_xxxx')
+  }
+  render() { return this.props.children; }
+}
+```
+
+Vue 3 版入口 `app.ts`：
+
+```js
+import { createSSRApp } from 'vue';
+import Taro from '@tarojs/taro';
+import App from './App.vue';
+import { createTaroProxy } from '@fetch-tools/fetchproxy-sdk-taro';
+
+const fp = createTaroProxy({
+  Taro,
   platform: 'http://192.168.1.23:8200',
   app: { name: 'my-taro', platform: 'taro' },
   // registerCode: 'rc_xxxx',
   include: ['**/api/**'],
 });
 fp.install();
+
+export function createApp() {
+  const app = createSSRApp(App);
+  return { app };
+}
 ```
+
+注意事项：
+
+- `Taro` 参数同时支持 `Taro` / `taro` 两种大小写配置名；传入对象需包含 `request` 与 `getStorageSync` 等同步 Storage 方法；
+- 初始化必须早于页面 / 组件里的任何 `Taro.request` 调用，因此只放在应用入口，不要放在业务页面；
+- 微信小程序产物同样需要在开发者工具勾选「不校验合法域名」；
+- 升级 Taro 大版本后若请求行为变化，先调 `fp.restore()` 验证是否为 hook 冲突。
 
 ### 4.7 通用配置项
 
@@ -320,6 +417,7 @@ fp.install();
 | `failover` | 否 | `direct` | 平台异常时自动直连兜底（当前版本仅支持 `direct`，字段预留扩展） |
 | `floatingBall` | 否 | `true` | 仅 sdk-web：是否显示右下角悬浮球 |
 | `tags` | 否 | `{}` | 会话自定义标签 |
+| `wx` / `uni` / `Taro` | 否 | 全局对象 | 显式传入端 API 对象；Taro 工程无全局 `Taro`，该字段为必填（也支持小写 `taro`） |
 
 ### 4.8 实例方法（各端一致）
 
@@ -471,6 +569,7 @@ npx fetch-tools start --port 8200
 | `better-sqlite3` 安装失败 | 不影响使用，会自动降级 JSON 文件存储，启动日志有提示 |
 | Ctrl+C 停不掉 | 当前版本已修复（强制断开连接后退出）；如遇卡死可 `lsof -i :8200` 找进程后 `kill` |
 | 端口被占用 | 换端口启动：`npm start -- --port 9000`，同步修改 SDK 的 platform 地址 |
+| 端上 Network 里转发请求长什么样 | 形如 `http://<平台>:8200/proxy/<目标域名>/<原path>?<原query>`，可直接辨认目标接口；真实 URL 仍以信封为准 |
 
 ## 9. 注意事项
 

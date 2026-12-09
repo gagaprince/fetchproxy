@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createServer } from '../packages/server/src/server.js';
 import { createProxyEngine, IDENTITY_KEY, pickHeader, appendQuery } from '../packages/core/src/index.js';
-import { base64UrlEncode, base64UrlDecode, encodeEnvelope } from '../packages/shared/src/index.js';
+import { base64UrlEncode, base64UrlDecode, encodeEnvelope, buildRelayPath } from '../packages/shared/src/index.js';
 import FetchToolsWebpackPlugin from '../packages/plugin-webpack/src/index.cjs';
 
 const PORT = 8322;
@@ -17,6 +17,15 @@ const check = (name, condition) => {
   assert.ok(condition, name);
   results.push(name);
 };
+
+// 0. 转发路径构造：/proxy/<host><path>?<query>，端上 network 可直接辨认目标
+check('buildRelayPath 拼接 host/path/query',
+  buildRelayPath('https://api.example.com:8443/v1/orders?page=2') === '/proxy/api.example.com:8443/v1/orders?page=2');
+check('buildRelayPath 根路径补 /',
+  buildRelayPath('http://a.example.com') === '/proxy/a.example.com/');
+check('buildRelayPath 不二次编码已编码字符，仅转义非 ASCII',
+  buildRelayPath('http://a.example.com/s/%E4%B8%AD?k=%E4%B8%AD') === '/proxy/a.example.com/s/%E4%B8%AD?k=%E4%B8%AD'
+  && buildRelayPath('http://a.example.com/s/中文') === '/proxy/a.example.com/s/%E4%B8%AD%E6%96%87');
 
 const target = http.createServer((req, res) => {
   if (req.url.startsWith('/api/local')) {
@@ -174,7 +183,7 @@ const pendingEngine = createEngine(pendingStorage);
 let nativeCalls = 0;
 const fallbackNative = (options) => {
   nativeCalls += 1;
-  if (options.url.includes('/capture/v1/relay')) return callbackNative(options);
+  if (options.url.includes('/proxy/')) return callbackNative(options);
   setImmediate(() => options.success({ statusCode: 200, header: {}, data: { via: 'direct-fallback' } }));
   return { abort() {} };
 };
@@ -193,7 +202,7 @@ check('回调式 hook 错误头触发原始请求重发', fallbackOutcome.data.v
 let failCalls = 0;
 const flakyNative = (options) => {
   failCalls += 1;
-  if (options.url.includes('/capture/v1/relay')) {
+  if (options.url.includes('/proxy/')) {
     setImmediate(() => options.fail({ errMsg: 'request:fail' }));
     return { abort() {} };
   }
@@ -230,7 +239,7 @@ check('Promise 式 hook 透传成功', promiseResult.data.from === 'real-target'
 
 // 7.1 Promise 式 hook 失败兜底
 const promiseFlaky = (options) => {
-  if (options.url.includes('/capture/v1/relay')) return Promise.reject(new Error('network down'));
+  if (options.url.includes('/proxy/')) return Promise.reject(new Error('network down'));
   return promiseNative(options);
 };
 const promiseFallback = await engine.createPromiseHook(promiseFlaky)({

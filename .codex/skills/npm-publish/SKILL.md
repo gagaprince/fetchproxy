@@ -28,6 +28,9 @@ description: 发布本仓库 @fetch-tools monorepo 的 npm 包（预检、打包
 | 2FA OTP（仅 Publish 类型 Token 需要，Automation Token 不需要） | `npm run release -- --otp=123456` |
 | 只重发单个包（前序包已发布时用于失败续发） | `npm run release -- --filter=@fetch-tools/fetchproxy-server` |
 | 9 个包统一升版并同步内部依赖范围 | `npm run release:version -- 0.1.1` |
+| 预发布（beta/stage，不影响 latest） | 先 `npm run release:version -- 0.2.0-beta.0`，再 `npm run release -- --yes --tag=beta` |
+
+预发布版本号必须带 semver 预发布标识（如 `0.2.0-beta.0`），发布命令显式带 `--tag=beta`；验证方用 `npm install <包名>@beta` 安装。验证通过后再发不带标识的正式版，走默认 `latest`。
 
 ## 工作约束
 

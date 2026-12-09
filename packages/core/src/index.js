@@ -1,6 +1,7 @@
 import {
   HEADERS,
   PATHS,
+  buildRelayPath,
   uuid,
   encodeEnvelope,
   globMatch,
@@ -270,7 +271,7 @@ export function createProxyEngine(options = {}) {
     };
     if (resolvedContentType) relayHeaders['content-type'] = resolvedContentType;
     return {
-      url: `${state.identity.platform}${PATHS.relay}`,
+      url: `${state.identity.platform}${buildRelayPath(url)}`,
       method: upperMethod,
       headers: relayHeaders,
       body: hasBody ? data : undefined,

@@ -17,7 +17,7 @@ npx @fetch-tools/fetchproxy-server start --port 8200
 
 ## 要求
 
-- Node.js >= 20
+- Node.js >= 14.17.0（推荐 18 / 20 / 22 LTS）；转发基于 Node 内置 http/https，无全局 fetch 依赖
 - 仅用于开发/测试环境，默认监听内网，管理 API 不鉴权，请勿暴露公网
 
 完整使用手册见仓库 `docs/06-usage.md`。

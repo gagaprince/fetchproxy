@@ -1,4 +1,4 @@
-import dns from 'node:dns/promises';
+import dns from 'node:dns';
 import net from 'node:net';
 import {
   HEADERS,
@@ -10,6 +10,7 @@ import {
   randomId,
 } from '@fetch-tools/fetchproxy-shared';
 import { maskStoredBody } from './mask.js';
+import { httpRequest } from './http-client.js';
 
 function platformError(code, message, requestId, deviceId) {
   const error = new Error(message);
@@ -52,7 +53,7 @@ async function assertTargetAllowed(urlString, config) {
     assertPublicIp(host);
     return;
   }
-  const { address } = await dns.lookup(host);
+  const { address } = await dns.promises.lookup(host);
   assertPublicIp(address);
 }
 
@@ -225,34 +226,29 @@ export function createRelayHandler(deps) {
 
       await assertTargetAllowed(envelope.url, config);
       const targetStartAt = Date.now();
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), config.defaults.timeoutMs);
       let targetResponse;
       try {
-        targetResponse = await fetch(envelope.url, {
+        targetResponse = await httpRequest(envelope.url, {
           method: envelope.method,
           headers: forwardHeaders(envelope.headers),
           body: requestBuffer.length ? requestBuffer : undefined,
-          redirect: 'follow',
-          signal: controller.signal,
+          timeoutMs: config.defaults.timeoutMs,
         });
       } catch (error) {
-        clearTimeout(timeout);
-        const code = error.name === 'AbortError' || /timeout/i.test(error.name)
+        const code = error.name === 'FetchToolsTimeout' || /timeout/i.test(error.message)
           ? ERROR_CODES.TARGET_TIMEOUT
           : ERROR_CODES.TARGET_UNREACHABLE;
         const wrapped = platformError(code, error.message, requestId, deviceId);
         wrapped.statusCode = code === ERROR_CODES.TARGET_TIMEOUT ? 504 : 502;
         return fail(wrapped);
       }
-      clearTimeout(timeout);
       const targetEndAt = Date.now();
 
-      const responseBuffer = Buffer.from(await targetResponse.arrayBuffer());
+      const responseBuffer = targetResponse.body;
       const responseHeaders = {};
-      targetResponse.headers.forEach((value, name) => {
+      for (const [name, value] of Object.entries(targetResponse.headers)) {
         if (!isHopByHop(name)) responseHeaders[name] = value;
-      });
+      }
       sanitizeResponseHeaders(responseHeaders);
       const responseBody = buildStoredBody(responseBuffer, responseHeaders['content-type'] ?? '', maxBodySize);
 
