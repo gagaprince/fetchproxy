@@ -65,21 +65,25 @@ function assertPublicIp(ip) {
   // 需要严格模式时在配置里开启 targetAllowlist 白名单。
 }
 
-// 小程序运行时（微信 / UniApp / Taro）会在原生请求层自动补 content-type、user-agent 等头，
-// SDK hook 拿到的业务 header 里并不包含它们；relay 实际收到的外层头才是运行时的最终决定，
-// 与业务直连目标服务时发出的头一致，信封缺失时用它兜底
-const RUNTIME_FALLBACK_HEADERS = ['content-type', 'user-agent', 'accept'];
+// 转发头一律以 relay 实际收到的头为准：业务请求与 relay 请求经过同一个小程序 / 浏览器运行时
+// 网络层，运行时对 header 的自动补全（content-type、user-agent 等）、保留头禁止项、大小写
+// 规范化处理结果，与业务直连目标服务时完全一致。信封头只承载 URL / method / bodyMeta 等元信息，
+// 不再作为转发权威——业务设了但被运行时拒绝的头（如小程序 Referer）直连同样发不出去。
+const FP_HEADER_PREFIX = 'x-fp-';
+// 这些头描述的是「端 → 平台」这段连接，转发给真实目标会语义错误：
+// referer 在小程序 relay 链路里是开发者工具 / 容器页面地址，与直连目标时的来源页不同；
+// cookie 属于平台域，目标域 cookie 运行时根本不会带到 relay 请求上
+const CONTEXT_ONLY_HEADERS = new Set(['referer', 'cookie', 'cookie2']);
 
-function forwardHeaders(envelopeHeaders, incomingHeaders = {}) {
-  const headers = lowerHeaderMap(envelopeHeaders);
-  const incoming = lowerHeaderMap(incomingHeaders);
-  for (const name of RUNTIME_FALLBACK_HEADERS) {
-    if (!headers[name] && incoming[name]) headers[name] = incoming[name];
-  }
+function forwardHeaders(incomingHeaders = {}) {
+  const headers = lowerHeaderMap(incomingHeaders);
   for (const name of Object.keys(headers)) {
-    if (isHopByHop(name)) delete headers[name];
+    if (name.startsWith(FP_HEADER_PREFIX)
+      || isHopByHop(name)
+      || CONTEXT_ONLY_HEADERS.has(name)) {
+      delete headers[name];
+    }
   }
-  delete headers[HEADERS.envelope];
   return headers;
 }
 
@@ -167,7 +171,7 @@ export function createRelayHandler(deps) {
       if (!Buffer.isBuffer(requestBuffer)) {
         requestBuffer = Buffer.from(requestBuffer === undefined ? '' : JSON.stringify(requestBuffer));
       }
-      const forwardedRequestHeaders = forwardHeaders(envelope.headers, request.headers);
+      const forwardedRequestHeaders = forwardHeaders(request.headers);
       const requestContentType = forwardedRequestHeaders['content-type'] ?? '';
       const maxBodySize = config.session.maxBodySize;
       const requestBody = buildStoredBody(requestBuffer, String(requestContentType), maxBodySize);

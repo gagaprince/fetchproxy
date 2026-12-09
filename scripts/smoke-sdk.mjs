@@ -253,13 +253,13 @@ const getMiniEnvelope = decodeEnvelope(getMiniRelay.header[HEADERS.envelope]);
 check('无 body 的 GET 请求不强制补 content-type',
   getMiniEnvelope.headers['content-type'] === undefined);
 
-// 6.4 服务端兜底：信封缺 content-type/user-agent 时取 relay 外层运行时头，数字头转字符串
+// 6.4 转发头以 relay 实际收到的头为准：信封独有头不转发，实际独有头转发，协议头/上下文头剔除
 const fallbackEnvelope = encodeEnvelope({
   rid: 'smoke-fallback-1',
   deviceId: identity.deviceId,
   method: 'POST',
   url: `http://127.0.0.1:${TARGET_PORT}/api/local`,
-  headers: { 'X-Trace-Id': 't9', userId: 21236, source: 2 },
+  headers: { 'X-Trace-Id': 't9', 'x-envelope-only': 'from-envelope', userId: 21236 },
   bodyMeta: { type: 'binary', truncated: false, fields: [] },
   client: { sdk: 'sdk-uniapp', ts: Date.now() },
   tags: {},
@@ -275,16 +275,34 @@ const fallbackResponse = await fetch(`${BASE}/proxy/127.0.0.1:${TARGET_PORT}/api
     'content-type': 'application/json',
     'user-agent': 'mini-runtime-ua/1.0',
     referer: 'http://127.0.0.1:13709/',
+    'x-runtime-only': 'from-wire',
+    userid: '21236',
+    source: '2',
   },
   body: JSON.stringify({ a: 1 }),
 });
-check('运行时注入头兜底后转发成功', fallbackResponse.status === 200);
-check('服务端兜底透传 content-type 与 user-agent',
+check('以实际头为准转发成功', fallbackResponse.status === 200);
+check('实际收到的 content-type 与 user-agent 原样透传',
   lastTargetHeaders['content-type'] === 'application/json'
   && lastTargetHeaders['user-agent'] === 'mini-runtime-ua/1.0');
-check('数字型请求头转字符串后透传',
+check('信封没有但 relay 实际携带的头会转发',
+  lastTargetHeaders['x-runtime-only'] === 'from-wire');
+check('信封独有但 relay 实际未发出的头不转发',
+  lastTargetHeaders['x-envelope-only'] === undefined);
+check('字符串数字头透传且不报错',
   lastTargetHeaders['userid'] === '21236' && lastTargetHeaders['source'] === '2');
-check('referer 页面头不参与兜底转发', lastTargetHeaders['referer'] === undefined);
+check('referer 上下文头不转发', lastTargetHeaders['referer'] === undefined);
+check('x-fp 协议头不会泄露给目标服务',
+  Object.keys(lastTargetHeaders).every((name) => !name.startsWith('x-fp-')));
+
+// 看板落库的请求头与目标服务实际收到的一致（所见即所收）
+const storedSession = await (await fetch(`${BASE}/api/sessions/smoke-fallback-1`)).json();
+check('看板会话请求头以实际收到的头为准',
+  storedSession.requestHeaders['content-type'] === 'application/json'
+  && storedSession.requestHeaders['x-runtime-only'] === 'from-wire'
+  && storedSession.requestHeaders['x-envelope-only'] === undefined
+  && storedSession.requestHeaders.referer === undefined
+  && Object.keys(storedSession.requestHeaders).every((name) => !name.startsWith('x-fp-')));
 
 // 7. Promise 式 hook（Taro 风格）
 function promiseNative(options) {

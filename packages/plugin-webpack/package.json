@@ -1,12 +1,12 @@
 {
   "name": "@fetch-tools/fetchproxy-plugin-webpack",
-  "version": "0.2.0-beta.2",
+  "version": "0.2.0-beta.3",
   "main": "./dist/index.cjs",
   "exports": {
     ".": "./dist/index.cjs"
   },
   "dependencies": {
-    "@fetch-tools/fetchproxy-sdk-web": "^0.2.0-beta.2"
+    "@fetch-tools/fetchproxy-sdk-web": "^0.2.0-beta.3"
   },
   "peerDependencies": {
     "webpack": ">=5"

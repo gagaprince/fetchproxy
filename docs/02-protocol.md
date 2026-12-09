@@ -157,7 +157,7 @@ http://<platform-host>:8200/proxy/<目标 host（含端口）><原始 path><原�
 | `v` / `rid` / `deviceId` | 是 | 协议版本、请求 ID（与传输头一致，冗余便于日志）、设备 ID |
 | `method` | 是 | `GET/POST/PUT/PATCH/DELETE/HEAD/OPTIONS` |
 | `url` | 是 | 完整原始 URL（含 query；hash 不到达网络层，不上报） |
-| `headers` | 是 | 原始请求头，单值字符串 / 多值数组；头名平台统一小写存储 |
+| `headers` | 是 | SDK 观测到的业务请求头快照，单值字符串 / 多值数组，头名平台统一小写存储；**仅用于 body 类型识别等元信息与版本兼容，不作为转发权威**，平台转发一律以 relay 请求实际收到的传输头为准（见 4.4） |
 | `cookies` | 否 | 也可直接放 `headers.cookie`，二选一禁止重复 |
 | `bodyMeta.type` | 是 | `none` / `json` / `text` / `form` / `multipart` / `binary` |
 | `bodyMeta.truncated` | 是 | 落内存副本是否被截断（转发永远全量） |
@@ -173,6 +173,20 @@ http://<platform-host>:8200/proxy/<目标 host（含端口）><原始 path><原�
 | `multipart/form-data` | 原样字节转发，boundary 不变 | 解析字段结构存元信息，文件部分截断标记 |
 | 二进制 | 原始字节转发 | base64 存储，超 1MB 截断并标记 |
 | 无体（GET 等） | 不发 body | `bodyMeta.type = "none"` |
+
+### 4.4 转发请求头规则
+
+平台转发给真实目标的请求头，**一律以 relay 请求实际收到的传输头为准**，而不是信封内的 `headers` 快照。原因：relay 请求与业务直连请求经过同一个端上运行时网络层（微信 / UniApp / Taro / 浏览器），运行时对 header 的自动补全（`content-type`、`user-agent` 等）、保留头禁止项（小程序 `Referer` / `User-Agent` 业务不可设置）、大小写规范化，两者结果完全一致；信封快照无法表达这些运行时行为，业务设置了但被运行时拒绝的头在直连时同样发不出去。
+
+转发前只剔除三类头：
+
+| 类别 | 示例 | 剔除原因 |
+| --- | --- | --- |
+| 平台协议头 | 全部 `X-Fp-*`（含 `X-Fp-Envelope`） | 仅用于端 ↔ 平台通信，目标服务不应感知 |
+| hop-by-hop 传输头 | `Host`、`Content-Length`、`Connection`、`Transfer-Encoding`、`Keep-Alive`、`Upgrade`、`Proxy-*` | 由平台到目标的新连接自行协商 |
+| 连接上下文头 | `Referer`、`Cookie`、`Cookie2` | 它们描述的是「端 → 平台」这段连接（小程序里是开发者工具 / 容器页面地址、平台域 cookie），转发给目标会语义错误 |
+
+其余头（含运行时自动注入的 `content-type`、`user-agent`、`accept*` 与全部业务自定义头）原样转发；头名统一小写、非字符串值统一字符串化。看板 Session 中记录的 `requestHeaders` 与真实目标实际收到的头一致。
 
 ## 5. 转发响应协议
 

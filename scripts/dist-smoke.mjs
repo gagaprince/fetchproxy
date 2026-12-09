@@ -81,11 +81,11 @@ if (response.status !== 200 || data.via !== 'dist' || data.path !== '/dist-targe
 }
 console.log('dist e2e OK');
 
-// 运行时注入头兜底：信封不含 content-type/user-agent，由 relay 外层头补齐，数字头转字符串
+// 转发头以 relay 实际收到的头为准：信封独有头不转发，实际独有头转发，协议头/上下文头剔除
 const fallbackEnvelope = {
   rid: uuid(), deviceId: reg.deviceId, method: 'POST',
   url: 'http://127.0.0.1:9199/dist-target',
-  headers: { 'X-Trace-Id': 't9', userId: 21236, source: 2 },
+  headers: { 'X-Trace-Id': 't9', 'x-envelope-only': 'from-envelope' },
   bodyMeta: { type: 'binary', truncated: false, fields: [] },
   client: { sdk: 'sdk-uniapp', ts: Date.now() }, tags: {},
 };
@@ -99,14 +99,22 @@ const fallbackResponse = await fetch(base + buildRelayPath(fallbackEnvelope.url)
     [HEADERS.envelope]: encodeEnvelope(fallbackEnvelope),
     'content-type': 'application/json',
     'user-agent': 'mini-runtime-ua/1.0',
+    referer: 'http://127.0.0.1:13709/',
+    'x-runtime-only': 'from-wire',
+    userid: '21236',
+    source: '2',
   },
   body: JSON.stringify({ a: 1 }),
 });
 const fallbackOk = fallbackResponse.status === 200
   && lastTargetHeaders['content-type'] === 'application/json'
   && lastTargetHeaders['user-agent'] === 'mini-runtime-ua/1.0'
+  && lastTargetHeaders['x-runtime-only'] === 'from-wire'
+  && lastTargetHeaders['x-envelope-only'] === undefined
+  && lastTargetHeaders['referer'] === undefined
   && lastTargetHeaders['userid'] === '21236'
-  && lastTargetHeaders['source'] === '2';
+  && lastTargetHeaders['source'] === '2'
+  && Object.keys(lastTargetHeaders).every((name) => !name.startsWith('x-fp-'));
 if (!fallbackOk) {
   console.error('dist header fallback FAILED', fallbackResponse.status, lastTargetHeaders);
   process.exit(1);

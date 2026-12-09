@@ -1,14 +1,14 @@
 {
   "name": "@fetch-tools/fetchproxy-sdk-uniapp",
-  "version": "0.2.0-beta.2",
+  "version": "0.2.0-beta.3",
   "type": "module",
   "main": "./dist/index.js",
   "exports": {
     ".": "./dist/index.js"
   },
   "dependencies": {
-    "@fetch-tools/fetchproxy-core": "^0.2.0-beta.2",
-    "@fetch-tools/fetchproxy-shared": "^0.2.0-beta.2"
+    "@fetch-tools/fetchproxy-core": "^0.2.0-beta.3",
+    "@fetch-tools/fetchproxy-shared": "^0.2.0-beta.3"
   },
   "files": ["dist"],
   "publishConfig": { "access": "public" }
