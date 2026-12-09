@@ -1,12 +1,21 @@
 {
   "name": "@fetch-tools/fetchproxy-plugin-webpack",
-  "version": "0.2.0-beta.3",
+  "version": "0.2.0",
+  "description": "FetchTools Webpack 5 插件：dev 模式自动注入 Web SDK 并打开悬浮球，生产构建零残留",
+  "keywords": ["fetch-tools", "fetchproxy", "抓包", "webpack", "webpack-plugin", "webpack5", "debug"],
+  "homepage": "https://github.com/gagaprince/fetchproxy#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/gagaprince/fetchproxy.git",
+    "directory": "packages/plugin-webpack"
+  },
+  "bugs": { "url": "https://github.com/gagaprince/fetchproxy/issues" },
   "main": "./dist/index.cjs",
   "exports": {
     ".": "./dist/index.cjs"
   },
   "dependencies": {
-    "@fetch-tools/fetchproxy-sdk-web": "^0.2.0-beta.3"
+    "@fetch-tools/fetchproxy-sdk-web": "^0.2.0"
   },
   "peerDependencies": {
     "webpack": ">=5"

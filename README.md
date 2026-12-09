@@ -141,9 +141,9 @@ npm run smoke
 发布要点：
 
 - 均为 scoped 包，每个包已配置 `publishConfig.access=public`，也可发布时显式加 `--access public`；
-- 包间依赖使用 `^0.1.0` 范围，发布脚本按依赖拓扑自动排序（被依赖者先发，server 仅依赖 shared 会提前）；
-- 每个包配置了 `files` 白名单，tarball 只含 `src`（server 额外含 `bin`、`public`）；
-- 本地预检：`npm run release:check -- --dry-run` 检查元数据与打包内容，`npm run smoke` 跑全部 49 项断言。
+- 包间依赖范围随版本脚本统一同步，发布脚本按依赖拓扑自动排序（被依赖者先发）；
+- 每个包配置了 `files` 白名单，tarball 只含构建产物 `dist` 与 README（server 额外含 `bin`、`public`），并通过 esbuild 将语法基线降到 ES2017，兼容 Node >= 14.17.0 与老版本构建工具；
+- 本地预检：`npm run release:check -- --dry-run` 检查元数据与打包内容，`npm run smoke` 跑全部断言与 dist 端到端校验。
 
 ```bash
 # 一次性配置：npmjs.com 生成 Automation Access Token，复制 .npmrc.example 为 .npmrc 并填入
@@ -182,3 +182,4 @@ fetch-tools start --port 8200
 - Android / iOS SDK 在 M3 交付。
 
 **仅限开发 / 测试环境使用，禁止接入生产流量。**
+*仅限开发 / 测试环境使用，禁止接入生产流量。**

@@ -1,14 +1,23 @@
 {
   "name": "@fetch-tools/fetchproxy-sdk-weapp",
-  "version": "0.2.0-beta.3",
+  "version": "0.2.0",
+  "description": "FetchTools 微信小程序 SDK：拦截 wx.request 的应用层抓包 SDK",
+  "keywords": ["fetch-tools", "fetchproxy", "抓包", "微信小程序", "weapp", "wx.request", "小程序", "interceptor"],
+  "homepage": "https://github.com/gagaprince/fetchproxy#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/gagaprince/fetchproxy.git",
+    "directory": "packages/sdk-weapp"
+  },
+  "bugs": { "url": "https://github.com/gagaprince/fetchproxy/issues" },
   "type": "module",
   "main": "./dist/index.js",
   "exports": {
     ".": "./dist/index.js"
   },
   "dependencies": {
-    "@fetch-tools/fetchproxy-core": "^0.2.0-beta.3",
-    "@fetch-tools/fetchproxy-shared": "^0.2.0-beta.3"
+    "@fetch-tools/fetchproxy-core": "^0.2.0",
+    "@fetch-tools/fetchproxy-shared": "^0.2.0"
   },
   "files": ["dist"],
   "publishConfig": { "access": "public" }

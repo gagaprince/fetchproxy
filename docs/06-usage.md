@@ -290,7 +290,24 @@ npm i @fetch-tools/fetchproxy-sdk-uniapp
 
 在 `main.js` 入口初始化，H5、微信小程序等各家小程序、App 端统一 hook `uni.request`。
 
-HBuilderX 工程里 `uni` 通常是全局对象，直接初始化：
+**先说关键前提：CLI / Vite 工程（vue-cli、vite 构建的 uni-app 项目）中不存在全局 `uni`，即 `globalThis.uni` 为 `undefined`**，必须先 import 再通过配置项显式传入，否则 SDK 抛出「当前环境不存在全局 uni.request」。推荐把显式传入作为标准写法，HBuilderX 工程同样适用：
+
+```js
+import uni from '@dcloudio/uni-app'; // 按工程实际导入方式，部分工程是 import * as uni
+import { createUniappProxy } from '@fetch-tools/fetchproxy-sdk-uniapp';
+
+// 必须在任何 uni.request 业务调用之前
+const fp = createUniappProxy({
+  uni, // 显式传入，优先级高于全局 uni；需包含 request 与同步 Storage 方法
+  platform: 'http://192.168.1.23:8200',
+  app: { name: 'my-uniapp', platform: 'uniapp' },
+  // registerCode: 'rc_xxxx',
+  include: ['**/api/**'],
+});
+fp.install();
+```
+
+HBuilderX 图形化工程里 `uni` 通常是全局对象，此时可以不传 `uni` 参数（SDK 内部回退读取全局 `uni`）：
 
 ```js
 import { createUniappProxy } from '@fetch-tools/fetchproxy-sdk-uniapp';
@@ -304,15 +321,17 @@ const fp = createUniappProxy({
 fp.install();
 ```
 
-Vue 3 + CLI / Vite 工程的 `main.js` 完整示例：
+Vue 3 + CLI / Vite 工程的 `main.js` 完整示例（注意显式传入 `uni`）：
 
 ```js
 import { createSSRApp } from 'vue';
 import App from './App.vue';
+import uni from '@dcloudio/uni-app';
 import { createUniappProxy } from '@fetch-tools/fetchproxy-sdk-uniapp';
 
 // 必须在任何 uni.request 业务调用之前
 const fp = createUniappProxy({
+  uni,
   platform: 'http://192.168.1.23:8200',
   app: { name: 'my-uniapp', platform: 'uniapp' },
 });
@@ -325,21 +344,11 @@ export function createApp() {
 }
 ```
 
-如果工程内没有全局 `uni`（例如单元测试、自定义运行时），显式传入 uni API 对象：
+注意事项：
 
-```js
-import uni from '@dcloudio/uni-app'; // 按工程实际导入方式
-import { createUniappProxy } from '@fetch-tools/fetchproxy-sdk-uniapp';
-
-const fp = createUniappProxy({
-  uni, // 显式传入，优先级高于全局 uni；需包含 request 与 Storage 同步方法
-  platform: 'http://192.168.1.23:8200',
-  app: { name: 'my-uniapp', platform: 'uniapp' },
-});
-fp.install();
-```
-
-注意必须在任何 `uni.request` 调用之前执行；小程序产物同样需要在微信开发者工具勾选「不校验合法域名」。
+- `uni` 配置项优先级高于全局 `uni`；传入对象需包含 `request` 与同步 Storage 方法（`getStorageSync` / `setStorageSync` / `removeStorageSync`）；
+- 必须在任何 `uni.request` 调用之前执行 `install()`，只放在应用入口，不要放在业务页面；
+- 小程序产物同样需要在微信开发者工具勾选「详情 → 本地设置 → 不校验合法域名、TLS 版本以及 HTTPS 证书」。
 
 ### 4.6 Taro SDK
 
@@ -572,7 +581,8 @@ npx fetch-tools start --port 8200
 | 请求 200 但页面报错 / 自动发了两次 | 多为旧版本缓存，强刷页面；当前版本响应已强制 `no-store` 并剥离编码 / 缓存头 |
 | 手机打不开看板 | 确认同网段、用电脑局域网 IP 而非 localhost；检查电脑防火墙是否放行端口 |
 | 小程序请求完全不上报 | 微信开发者工具勾选「详情 → 本地设置 → 不校验合法域名、TLS 版本以及 HTTPS 证书」；确认 `fp.install()` 早于业务请求执行；`getState()` 查看设备状态 |
-| 转发后目标服务收不到 `content-type` / `user-agent` | 业务未显式传 `content-type` 时由小程序运行时在原生层自动补，旧版本平台只按信封头转发导致丢失；升级到 `0.2.0-beta.3` 及以上，平台一律以 relay 实际收到的头为准转发，与直连行为一致（见 4.10） |
+| 报「当前环境不存在全局 uni.request / Taro.request」 | CLI / Vite 工程没有全局 `uni`、Taro 工程没有全局 `Taro`，必须 `import uni from '@dcloudio/uni-app'` / `import Taro from '@tarojs/taro'` 后通过配置项 `uni` / `Taro` 显式传入（见 4.5 / 4.6） |
+| 转发后目标服务收不到 `content-type` / `user-agent` | 业务未显式传 `content-type` 时由小程序运行时在原生层自动补，旧版本平台只按信封头转发导致丢失；升级到 `0.2.0` 及以上，平台一律以 relay 实际收到的头为准转发，与直连行为一致（见 4.10） |
 | 小程序设备一直待审批 | 小程序没有悬浮球，需在看板注册中心手动审批；或在 SDK 配置 `registerCode` 注册即激活 |
 | `better-sqlite3` 安装失败 | 不影响使用，会自动降级 JSON 文件存储，启动日志有提示 |
 | Ctrl+C 停不掉 | 当前版本已修复（强制断开连接后退出）；如遇卡死可 `lsof -i :8200` 找进程后 `kill` |
